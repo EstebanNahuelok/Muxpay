@@ -1,1 +1,4 @@
 stellar-sdk==17.0.1
+requests==2.34.2
+Django==6.1.4
+djangorestframework==3.18.3

@@ -1,0 +1,86 @@
+from io import StringIO
+from types import SimpleNamespace
+
+import pytest
+import requests
+from django.core.management import call_command
+from factories import transfer
+from stellar_sdk.exceptions import SorobanRpcErrorResponse
+
+from billing.management.commands import watch
+from billing.models import Deposit, Invoice
+
+STALE_CURSOR = SorobanRpcErrorResponse(-32600, "startLedger must be within the ledger range: 9000 - 9999")
+
+
+class FakeNet:
+    """An RPC that answers each sync with the next scripted outcome."""
+
+    def __init__(self, *outcomes, oldest_ledger=9000):
+        self.outcomes = list(outcomes)
+        self.calls = []
+        self.server = SimpleNamespace(get_health=lambda: SimpleNamespace(oldest_ledger=oldest_ledger))
+
+    def event_pages(self, filters, start_ledger=None, cursor=None):
+        self.calls.append({"start_ledger": start_ledger, "cursor": cursor})
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        yield outcome
+
+
+def page(events, cursor="cursor-1"):
+    return SimpleNamespace(events=events, cursor=cursor)
+
+
+def run_once(monkeypatch, net) -> tuple[str, str]:
+    monkeypatch.setattr(watch, "testnet", lambda: net)
+    out, err = StringIO(), StringIO()
+    call_command("watch", once=True, stdout=out, stderr=err)
+    return out.getvalue(), err.getvalue()
+
+
+@pytest.mark.django_db
+def test_waits_for_a_vault(monkeypatch):
+    out, _ = run_once(monkeypatch, FakeNet())
+    assert "no vault registered" in out
+
+
+def test_stores_new_events_and_updates_invoice_status(monkeypatch, make_invoice):
+    row = make_invoice(amount_due=500)
+    out, _ = run_once(monkeypatch, FakeNet(page([transfer(500, muxed_id=row.pk)])))
+    assert "1 new events" in out
+    assert Deposit.objects.count() == 1
+    assert Invoice.objects.get().notified_status == "paid"
+
+
+def test_cursor_older_than_rpc_retention_restarts_from_the_oldest_ledger(monkeypatch, vault):
+    vault.cursor = "ancient-cursor"
+    vault.save()
+    net = FakeNet(STALE_CURSOR, page([transfer()], "fresh-cursor"))
+    _, err = run_once(monkeypatch, net)
+
+    assert net.calls == [
+        {"start_ledger": None, "cursor": "ancient-cursor"},
+        {"start_ledger": 9000 + watch.RETENTION_MARGIN, "cursor": None},
+    ]
+    assert "may be missing" in err
+    vault.refresh_from_db()
+    assert vault.cursor == "fresh-cursor"
+    assert Deposit.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [requests.ConnectionError("rpc unreachable"), SorobanRpcErrorResponse(-32001, "processing limit")],
+)
+def test_transient_failures_do_not_stop_the_watcher(monkeypatch, vault, failure):
+    _, err = run_once(monkeypatch, FakeNet(failure))
+    assert "will retry" in err
+
+
+def test_invalid_start_ledger_is_reported_not_swallowed_as_a_stale_cursor(monkeypatch, vault):
+    net = FakeNet(STALE_CURSOR)
+    _, err = run_once(monkeypatch, net)
+    assert "will retry" in err
+    assert len(net.calls) == 1

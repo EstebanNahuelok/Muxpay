@@ -1,12 +1,20 @@
 """Thin client for the Stellar testnet: accounts, contract calls, vault deployment, events."""
 
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import requests
 from stellar_sdk import Asset, Keypair, Network, SorobanServer, TransactionBuilder, scval
 from stellar_sdk.contract import ContractClient
-from stellar_sdk.soroban_rpc import EventFilter, EventInfo, GetTransactionStatus, SendTransactionStatus
+from stellar_sdk.exceptions import SorobanRpcErrorResponse
+from stellar_sdk.soroban_rpc import (
+    EventFilter,
+    EventInfo,
+    GetEventsResponse,
+    GetTransactionStatus,
+    SendTransactionStatus,
+)
 from stellar_sdk.xdr import SCVal
 
 RPC_URL = "https://soroban-testnet.stellar.org"
@@ -15,10 +23,18 @@ PASSPHRASE = Network.TESTNET_NETWORK_PASSPHRASE
 EXPLORER_URL = "https://stellar.expert/explorer/testnet"
 NATIVE_TOKEN = Asset.native().contract_id(PASSPHRASE)
 VAULT_WASM = Path(__file__).resolve().parent.parent / "contracts" / "wasm" / "muxpay_vault.wasm"
+EVENTS_PAGE_SIZE = 200
+RPC_RETRIES = 5
+RPC_PROCESSING_LIMIT = -32001
 
 
 def tx_url(tx_hash: str) -> str:
     return f"{EXPLORER_URL}/tx/{tx_hash}"
+
+
+def cursor_ledger(cursor: str) -> int:
+    """The ledger an RPC event cursor points at."""
+    return int(cursor.split("-")[0]) >> 32
 
 
 class Testnet:
@@ -84,11 +100,33 @@ class Testnet:
             ],
         )
 
+    def event_pages(
+        self, filters: list[EventFilter], start_ledger: int | None = None, cursor: str | None = None
+    ) -> Iterator[GetEventsResponse]:
+        """Pages of matching events from `cursor` (or `start_ledger`) up to the tip.
+
+        RPC scans a bounded ledger range per request, so a page can be empty while its
+        cursor still advances. Persist each page's cursor to resume from it.
+        """
+        while True:
+            page = self._get_events(filters, start_ledger, cursor)
+            yield page
+            if cursor_ledger(page.cursor) >= page.latest_ledger:
+                return
+            start_ledger, cursor = None, page.cursor
+
     def events(self, start_ledger: int, filters: list[EventFilter]) -> list[EventInfo]:
-        """All matching events from `start_ledger` to the tip, following the cursor."""
-        events: list[EventInfo] = []
-        page = self.server.get_events(start_ledger=start_ledger, filters=filters, limit=200)
-        while page.events:
-            events.extend(page.events)
-            page = self.server.get_events(cursor=page.cursor, filters=filters, limit=200)
-        return events
+        """All matching events from `start_ledger` to the tip."""
+        return [event for page in self.event_pages(filters, start_ledger) for event in page.events]
+
+    def _get_events(self, filters: list[EventFilter], start_ledger: int | None, cursor: str | None):
+        # Busy ledger ranges can exceed the RPC's time budget; the same request passes on retry.
+        for attempt in range(RPC_RETRIES):
+            try:
+                if cursor is not None:
+                    return self.server.get_events(cursor=cursor, filters=filters, limit=EVENTS_PAGE_SIZE)
+                return self.server.get_events(start_ledger=start_ledger, filters=filters, limit=EVENTS_PAGE_SIZE)
+            except SorobanRpcErrorResponse as e:
+                if e.code != RPC_PROCESSING_LIMIT or attempt == RPC_RETRIES - 1:
+                    raise
+                time.sleep(2 * (attempt + 1))

@@ -48,14 +48,47 @@ exits non-zero if any result differs from what this README says.
 | Part | State |
 | --- | --- |
 | Vault contract (`contracts/vault`) | Done. 14 unit tests. Unaudited, testnet only. |
-| Reconciliation library (`muxpay/`) | Done. 37 unit tests. |
+| Reconciliation library (`muxpay/`) | Done. 42 unit tests. |
 | End-to-end demo (`python -m muxpay.demo`) | Done |
-| Backend API and event watcher (Django) | Not started |
+| Backend API, event watcher and webhooks (`backend/`) | Done. 56 unit tests, exercised on testnet. |
 | Merchant panel and checkout (React) | Not started |
 
-Known limits: the demo keeps invoices in memory; the public RPC keeps about a week of
-events, so a real deployment must persist them (planned in the backend); only XLM has been
-exercised on testnet, although the code takes any SEP-41 token.
+Known limits: the backend serves one merchant and one vault; sweeps and refunds are signed
+by the merchant's own keys, never by the server, and have no UI yet; if the watcher is off
+for longer than the RPC keeps events (about a week), deposits in the gap are missed and it
+says so; only XLM has been exercised on testnet, although the code takes any SEP-41 token.
+
+## Backend
+
+A self-hosted server for one merchant. It never holds keys: it creates invoices, reads
+the chain and tells you what got paid.
+
+```sh
+cp backend/.env.example backend/.env
+.venv/Scripts/python backend/manage.py migrate
+.venv/Scripts/python backend/manage.py runserver      # terminal 1: API on port 8000
+.venv/Scripts/python backend/manage.py watch          # terminal 2: reads the chain
+.venv/Scripts/python -m muxpay.api_demo               # terminal 3: end-to-end check
+```
+
+`muxpay.api_demo` deploys and registers a vault if the server has none, creates three
+invoices through the API, pays them on testnet (exact, short, over, plus one payment with
+no id) and waits until the watcher has marked each one.
+
+| Endpoint | Access | What |
+| --- | --- | --- |
+| `GET /api/vault/` | public | Vault, network and accepted assets |
+| `PUT /api/vault/` | API key | Registers the vault (`contract_id`, optional `start_ledger`) |
+| `POST /api/invoices/` | API key | Creates an invoice (`amount`, `asset`, `description`, `expires_at`) |
+| `GET /api/invoices/`, `GET /api/invoices/<id>/` | API key | Invoices with status, amounts and deposits |
+| `GET /api/deposits/unmatched/` | API key | Deposits with no id, an unknown id or the wrong asset |
+| `GET /api/pay/<id>/` | public | What a payer needs: address, amount, status |
+
+Send the key in the `X-Api-Key` header. Amounts are decimal strings in asset units.
+
+With `MUXPAY_WEBHOOK_URL` set, every status change is POSTed as `invoice.updated`, signed
+in `X-Muxpay-Signature` (`sha256=` plus the HMAC-SHA256 of the body with
+`MUXPAY_WEBHOOK_SECRET`). Failed deliveries are retried on the next sync.
 
 ## Vault contract
 

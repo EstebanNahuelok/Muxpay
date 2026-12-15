@@ -6,11 +6,13 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 ## Layout
 
 - `muxpay/` — Python library: `addresses`, `reconcile` (pure), `events`, `chain` (testnet client), `demo`
-- `tests/` — pytest for the library; no network access
+- `backend/` — Django REST server: `billing/book.py` (ingest, sync), `views.py`, `webhooks.py`,
+  `management/commands/watch.py`. It imports `muxpay`; `manage.py` adds the repo root to `sys.path`
+- `tests/` — pytest for the library and the backend (`tests/backend/`); no network access.
+  `tests/factories.py` builds RPC events
 - `scripts/spike.py` — the day-1 feasibility check
 - `contracts/vault/` — Soroban vault contract and its tests
 - `contracts/wasm/` — prebuilt wasm, so the demo needs no Rust toolchain; rebuild and copy after contract changes
-- `backend/` — Django REST reconciliation service (planned)
 - `frontend/` — React merchant panel and checkout (planned)
 
 ## Versions
@@ -18,6 +20,7 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 Both testnet and mainnet run Protocol 30.
 
 - Python `stellar-sdk==17.0.1` (17.0.2 was under a week old when pinned; revisit later)
+- Django 6.1.4, Django REST framework 3.18.3
 - Soroban Rust SDK `30.0.0`, Stellar CLI `30.0.1`, Rust stable with target `wasm32v1-none`
 
 ## Commands
@@ -27,6 +30,16 @@ Both testnet and mainnet run Protocol 30.
 .venv/Scripts/python -m pytest
 .venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .
 .venv/Scripts/python -m muxpay.demo      # end to end on testnet, about 90 seconds
+```
+
+Backend (needs `backend/.env`, copied from `backend/.env.example`):
+
+```sh
+.venv/Scripts/python backend/manage.py migrate
+.venv/Scripts/python backend/manage.py runserver
+.venv/Scripts/python backend/manage.py watch [--once]
+.venv/Scripts/python -m muxpay.api_demo   # needs the two above running
+.venv/Scripts/python backend/manage.py makemigrations billing   # after model changes
 ```
 
 `muxpay.demo` is the judges' entry point and doubles as the end-to-end test: it exits
@@ -64,6 +77,24 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
 - Public RPC keeps about a week of events, so persist them.
 - RPC can lag a few seconds behind a confirmed transaction; poll `getEvents` instead of
   reading once (see `load_book` in `muxpay/demo.py`).
+
+## RPC events
+
+- `getEvents` scans about 10,000 ledgers per request and can return an empty page whose
+  cursor still advances. Page until the cursor's ledger reaches `latestLedger`
+  (`Testnet.event_pages`); never stop at the first empty page.
+- Busy ranges fail with `-32001` (processing limit); the same request passes on retry.
+- A cursor or start ledger older than the retention window fails with `-32600`.
+
+## Backend conventions
+
+- Amounts and muxed ids use `BigIntegerTextField` (decimal text): u64 and i128 overflow
+  SQLite integers. In JSON, amounts are decimal strings and u64 ids are strings.
+- Invoice status is computed on read by `muxpay.reconcile`, never stored. Only
+  `notified_status` is stored, to send each webhook once.
+- The server holds no keys. Anything that moves funds is signed by the merchant's wallet.
+- Tests use `server.test_settings` and fake the chain client (`FakeNet`); patch `testnet`
+  in the module that calls it (`billing.views`, `billing.management.commands.watch`).
 
 ## Contract tests
 
