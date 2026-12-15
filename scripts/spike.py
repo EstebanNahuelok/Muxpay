@@ -103,7 +103,8 @@ def main() -> None:
     try:
         submit(server, payer, NATIVE_SAC, "balance", [scval.to_address(w_address)])
     except PrepareTransactionException as e:
-        print(f"guardrail    balance(W...) rejected as expected: {e.simulate_transaction_response.error.splitlines()[0]}")
+        reason = e.simulate_transaction_response.error.splitlines()[0]
+        print(f"guardrail    balance(W...) rejected as expected: {reason}")
     else:
         raise SystemExit("FAIL: balance(W...) should have been rejected")
 

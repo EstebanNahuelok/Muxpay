@@ -5,7 +5,9 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 
 ## Layout
 
-- `scripts/` — Python scripts that run against testnet (`spike.py` today, `demo.py` later)
+- `muxpay/` — Python library: `addresses`, `reconcile` (pure), `events`, `chain` (testnet client), `demo`
+- `tests/` — pytest for the library; no network access
+- `scripts/spike.py` — the day-1 feasibility check
 - `contracts/vault/` — Soroban vault contract and its tests
 - `contracts/wasm/` — prebuilt wasm, so the demo needs no Rust toolchain; rebuild and copy after contract changes
 - `backend/` — Django REST reconciliation service (planned)
@@ -21,9 +23,14 @@ Both testnet and mainnet run Protocol 30.
 ## Commands
 
 ```sh
-.venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python scripts/spike.py [CONTRACT_ID] [MUXED_ID]
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+.venv/Scripts/python -m pytest
+.venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .
+.venv/Scripts/python -m muxpay.demo      # end to end on testnet, about 90 seconds
 ```
+
+`muxpay.demo` is the judges' entry point and doubles as the end-to-end test: it exits
+non-zero on any mismatch. Run it after changing the contract, `events.py` or `chain.py`.
 
 Contracts (from the repo root, which is the Cargo workspace):
 
@@ -55,6 +62,8 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
   data: `{amount, to_muxed_id}`. A transfer to a plain address has a bare `i128` as data.
 - A muxed address cannot be a contract storage key.
 - Public RPC keeps about a week of events, so persist them.
+- RPC can lag a few seconds behind a confirmed transaction; poll `getEvents` instead of
+  reading once (see `load_book` in `muxpay/demo.py`).
 
 ## Contract tests
 
