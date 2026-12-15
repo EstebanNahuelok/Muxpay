@@ -51,10 +51,11 @@ exits non-zero if any result differs from what this README says.
 | Reconciliation library (`muxpay/`) | Done. 42 unit tests. |
 | End-to-end demo (`python -m muxpay.demo`) | Done |
 | Backend API, event watcher and webhooks (`backend/`) | Done. 56 unit tests, exercised on testnet. |
-| Merchant panel and checkout (React) | Not started |
+| Merchant panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. Signing with the Varial wallet is implemented but untested. |
 
 Known limits: the backend serves one merchant and one vault; sweeps and refunds are signed
-by the merchant's own keys, never by the server, and have no UI yet; if the watcher is off
+by the merchant's own keys, never by the server; a payment that matches no invoice is listed
+but cannot be refunded from the panel yet; if the watcher is off
 for longer than the RPC keeps events (about a week), deposits in the gap are missed and it
 says so; only XLM has been exercised on testnet, although the code takes any SEP-41 token.
 
@@ -90,6 +91,29 @@ With `MUXPAY_WEBHOOK_URL` set, every status change is POSTed as `invoice.updated
 in `X-Muxpay-Signature` (`sha256=` plus the HMAC-SHA256 of the body with
 `MUXPAY_WEBHOOK_SECRET`). Failed deliveries are retried on the next sync.
 
+## Panel and checkout
+
+A React app for the merchant (the panel) and the payer (the checkout page). It needs
+Node 22.12 or later, and the server and watcher from the previous section running.
+
+```sh
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+1. Open http://localhost:5173 and enter the API key (`change-me` if you copied
+   `.env.example`).
+2. Choose "Use a test account". It creates a throwaway testnet account in the browser, so
+   no wallet is needed. "Connect Varial" uses the wallet extension instead.
+3. Choose "Use a new test treasury", then "Deploy vault". The panel deploys the contract
+   and registers it with the server.
+4. Create an invoice and open its payment link. "Pay with a test account" pays it; the
+   panel marks it paid a few seconds later.
+5. Back in the panel: sweep to the treasury, set a daily refund limit, refund a payment.
+
+The interface is in English and Spanish.
+
 ## Vault contract
 
 | Function | Who | What |
@@ -106,6 +130,7 @@ in `X-Muxpay-Signature` (`sha256=` plus the HMAC-SHA256 of the body with
 .venv/Scripts/python -m pip install -r requirements-dev.txt
 .venv/Scripts/python -m pytest
 .venv/Scripts/python -m ruff check .
+cd frontend && npm run typecheck && npm test && npm run build
 ```
 
 The contract needs Rust (stable) and Stellar CLI 30.0.1 or later.

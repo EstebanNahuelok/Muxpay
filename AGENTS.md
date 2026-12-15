@@ -13,7 +13,10 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 - `scripts/spike.py` — the day-1 feasibility check
 - `contracts/vault/` — Soroban vault contract and its tests
 - `contracts/wasm/` — prebuilt wasm, so the demo needs no Rust toolchain; rebuild and copy after contract changes
-- `frontend/` — React merchant panel and checkout (planned)
+- `frontend/` — React + Vite + TypeScript: `src/lib/chain.ts` (all chain calls), `signer.ts`
+  (Varial wallet or a browser test account), `api.ts`, `i18n.tsx` (English and Spanish),
+  `pages/Panel.tsx` (setup), `pages/Book.tsx` (vault, invoices), `pages/Checkout.tsx`
+- `PRODUCT.md` — who the product is for and its constraints; read before UI work
 
 ## Versions
 
@@ -21,6 +24,8 @@ Both testnet and mainnet run Protocol 30.
 
 - Python `stellar-sdk==17.0.1` (17.0.2 was under a week old when pinned; revisit later)
 - Django 6.1.4, Django REST framework 3.18.3
+- Frontend: React 19.3.1, Vite 8.4.2, TypeScript 6.0.3, `@stellar/stellar-sdk` 17.4.0,
+  `@stellar/varial-sdk` 7.0.0 (Varial is the new name of the Freighter wallet)
 - Soroban Rust SDK `30.0.0`, Stellar CLI `30.0.1`, Rust stable with target `wasm32v1-none`
 
 ## Commands
@@ -40,6 +45,14 @@ Backend (needs `backend/.env`, copied from `backend/.env.example`):
 .venv/Scripts/python backend/manage.py watch [--once]
 .venv/Scripts/python -m muxpay.api_demo   # needs the two above running
 .venv/Scripts/python backend/manage.py makemigrations billing   # after model changes
+```
+
+Frontend (from `frontend/`; the dev server proxies `/api` to Django on port 8000):
+
+```sh
+npm install
+npm run dev         # http://localhost:5173
+npm run typecheck && npm test && npm run build
 ```
 
 `muxpay.demo` is the judges' entry point and doubles as the end-to-end test: it exits
@@ -95,6 +108,25 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
 - The server holds no keys. Anything that moves funds is signed by the merchant's wallet.
 - Tests use `server.test_settings` and fake the chain client (`FakeNet`); patch `testnet`
   in the module that calls it (`billing.views`, `billing.management.commands.watch`).
+
+## Frontend conventions
+
+- Every user-facing string goes through `t()` with a key in both dictionaries of
+  `src/lib/i18n.tsx`; the `es` dictionary is typed against `en`, so a missing key fails
+  the typecheck.
+- Amounts are decimal strings from the API and `bigint` stroops on chain; convert only
+  with `src/lib/amounts.ts`. Never use `Number` for amounts.
+- All transactions go through `Chain.submit` with a `Signer`. Test accounts keep their
+  secret in `localStorage` and are for testnet only.
+- Buttons for sweep, refund and limit are enabled only when the connected account holds
+  the role the contract will ask for.
+- Design tokens live at the top of `src/styles.css`. Light theme, one accent (blue) for
+  primary actions, red only for amounts still owed and errors. No modals: forms open inline.
+- Absolutely positioned children (such as `.visually-hidden`) need a positioned ancestor
+  inside scroll containers, or they widen the page.
+- Verify UI changes in a real browser against testnet: run the server, the watcher and
+  `npm run dev`, then drive the flow in README "Panel and checkout".
+- The Varial wallet path cannot be exercised headless; say so when reporting.
 
 ## Contract tests
 
