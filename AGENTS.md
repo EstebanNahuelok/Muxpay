@@ -6,7 +6,8 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 ## Layout
 
 - `scripts/` — Python scripts that run against testnet (`spike.py` today, `demo.py` later)
-- `contracts/vault/` — Soroban vault contract (planned)
+- `contracts/vault/` — Soroban vault contract and its tests
+- `contracts/wasm/` — prebuilt wasm, so the demo needs no Rust toolchain; rebuild and copy after contract changes
 - `backend/` — Django REST reconciliation service (planned)
 - `frontend/` — React merchant panel and checkout (planned)
 
@@ -24,12 +25,14 @@ Both testnet and mainnet run Protocol 30.
 .venv/Scripts/python scripts/spike.py [CONTRACT_ID] [MUXED_ID]
 ```
 
-Contracts (from the Cargo workspace root, once it exists):
+Contracts (from the repo root, which is the Cargo workspace):
 
 ```sh
 stellar contract build      # never plain `cargo build --target wasm32v1-none`
 cargo test
-stellar contract deploy --wasm target/wasm32v1-none/release/<name>.wasm --source-account muxpay-dev --network testnet
+cargo fmt --all -- --check
+cargo clippy --all-targets
+stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --source-account muxpay-dev --network testnet \n  -- --owner <G...> --operator <G...> --treasury <G...>
 ```
 
 ## Local environment (Windows dev machine)
@@ -37,7 +40,9 @@ stellar contract deploy --wasm target/wasm32v1-none/release/<name>.wasm --source
 - Rust uses the `x86_64-pc-windows-gnu` host because MSVC Build Tools are not installed.
 - In shells opened before the install, add the tools to PATH first:
   `export PATH="$USERPROFILE/.cargo/bin:/c/Program Files (x86)/Stellar CLI:$PATH"`
-- Testnet identity for deploys: `muxpay-dev` (stored by the CLI outside the repo).
+- Testnet identities (stored by the CLI outside the repo): `muxpay-dev` (owner),
+  `muxpay-operator`, `muxpay-treasury`.
+- Current testnet vault: `CDKOD7DVXJ4FECCFR23FZ3Q4XDMFEFQU3Y5FL4HSYS7P3SZNOI5ABU6Z`.
 
 ## Muxed contract addresses (CAP-84)
 
@@ -50,6 +55,12 @@ stellar contract deploy --wasm target/wasm32v1-none/release/<name>.wasm --source
   data: `{amount, to_muxed_id}`. A transfer to a plain address has a bare `i128` as data.
 - A muxed address cannot be a contract storage key.
 - Public RPC keeps about a week of events, so persist them.
+
+## Contract tests
+
+- Authorize vault calls with `sign_as(&f, signer, fn_name, args)` instead of
+  `mock_all_auths`, so each test proves which role signed.
+- Soroban writes `test_snapshots/`; they are gitignored.
 
 ## Rules
 

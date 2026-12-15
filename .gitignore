@@ -17,3 +17,6 @@ target/
 !.env.example
 *.sqlite3
 .muxpay/
+
+# Soroban test snapshots
+test_snapshots/
