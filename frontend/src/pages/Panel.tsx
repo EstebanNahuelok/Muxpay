@@ -1,10 +1,9 @@
-import { StrKey } from "@stellar/stellar-sdk";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import vaultWasmUrl from "../../../contracts/wasm/muxpay_vault.wasm?url";
 import { SignerControl, describeFailure, useSigner, type SignerState } from "../components/account";
 import { Button, Field, Notice } from "../components/ui";
 import { ApiError, merchantApi, type MerchantApi, type VaultInfo } from "../lib/api";
-import { Chain } from "../lib/chain";
+import { Chain, isAccountOrContract } from "../lib/chain";
 import { useStored } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { newTestAddress } from "../lib/signer";
@@ -53,8 +52,6 @@ function ConnectServer({ onConnected }: { onConnected: (key: string) => void }) 
     </main>
   );
 }
-
-const isAccountOrContract = (value: string) => StrKey.isValidEd25519PublicKey(value) || StrKey.isValidContract(value);
 
 interface DeployProps {
   api: MerchantApi;

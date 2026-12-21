@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode }
 import { Address, Amount, Button, DepositAddress, Field, Icon, Notice, Rich, Select, StatusBadge } from "../components/ui";
 import type { Invoice, InvoiceStatus, MerchantApi, Token, UnmatchedDeposit, VaultInfo } from "../lib/api";
 import { fromStroops, isAmount, toStroops } from "../lib/amounts";
-import type { Chain, Signer, VaultRoles } from "../lib/chain";
+import { isAccountOrContract, type Chain, type Signer, type VaultRoles } from "../lib/chain";
 import { usePolling } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { SignerControl, describeFailure, type SignerState } from "../components/account";
@@ -33,15 +33,70 @@ interface Holding {
   available: bigint;
 }
 
+interface TreasuryFormProps {
+  chain: Chain;
+  vaultId: string;
+  signer: Signer;
+  onDone: (outcome: Outcome) => void;
+  onCancel: () => void;
+}
+
+function TreasuryForm({ chain, vaultId, signer, onDone, onCancel }: TreasuryFormProps) {
+  const { t } = useI18n();
+  const [treasury, setTreasury] = useState("");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!isAccountOrContract(treasury)) return setFieldError(t("deploy.badAddress"));
+    setBusy(true);
+    setFieldError(null);
+    try {
+      if (treasury.startsWith("G") && !(await chain.accountExists(treasury))) {
+        return setFieldError(t("deploy.treasuryMissing"));
+      }
+      const txHash = await chain.setTreasury(signer, vaultId, treasury);
+      onDone({ tone: "success", text: t("vault.treasuryChanged"), txHash });
+    } catch (reason) {
+      onDone({ tone: "error", text: describeFailure(t, reason) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <Field
+        label={t("vault.newTreasury")}
+        value={treasury}
+        onChange={(event) => setTreasury(event.target.value.trim())}
+        error={fieldError}
+        disabled={busy}
+        spellCheck={false}
+        autoFocus
+        required
+      />
+      <Button type="submit" variant="primary" busy={busy}>
+        {busy ? t("vault.treasurySaving") : t("vault.treasuryConfirm")}
+      </Button>
+      <Button variant="quiet" onClick={onCancel} disabled={busy}>
+        {t("app.cancel")}
+      </Button>
+    </form>
+  );
+}
+
 interface VaultSectionProps {
   chain: Chain;
   vault: VaultInfo;
   vaultId: string;
   roles: VaultRoles | undefined;
+  onRolesChanged: () => void;
   signerState: SignerState;
 }
 
-function VaultSection({ chain, vault, vaultId, roles, signerState }: VaultSectionProps) {
+function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerState }: VaultSectionProps) {
   const { t } = useI18n();
   const { signer } = signerState;
   const explorer = vault.explorer_url;
@@ -68,6 +123,7 @@ function VaultSection({ chain, vault, vaultId, roles, signerState }: VaultSectio
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [editingTreasury, setEditingTreasury] = useState(false);
 
   const isOperator = signer !== null && signer.address === roles?.operator;
   const isOwner = signer !== null && signer.address === roles?.owner;
@@ -78,6 +134,20 @@ function VaultSection({ chain, vault, vaultId, roles, signerState }: VaultSectio
     setAmount(fromStroops(kind === "sweep" ? holding.balance : holding.limit));
     setFieldError(null);
     setOutcome(null);
+    setEditingTreasury(false);
+  }
+
+  function editTreasury() {
+    setEditingTreasury(true);
+    setAction(null);
+    setOutcome(null);
+  }
+
+  function treasuryDone(result: Outcome) {
+    setOutcome(result);
+    if (result.tone === "error") return;
+    setEditingTreasury(false);
+    onRolesChanged();
   }
 
   async function submit(event: FormEvent) {
@@ -114,6 +184,11 @@ function VaultSection({ chain, vault, vaultId, roles, signerState }: VaultSectio
         <dd>
           <Address value={roles[name]} href={`${explorer}/${roles[name].startsWith("C") ? "contract" : "account"}/${roles[name]}`} />
           {signer?.address === roles[name] && <span className="you">{t("vault.you")}</span>}
+          {name === "treasury" && (
+            <Button variant="quiet" onClick={editTreasury} disabled={!isOwner} title={!isOwner ? t("vault.treasuryNeedsOwner") : undefined}>
+              {t("vault.changeTreasury")}
+            </Button>
+          )}
         </dd>
       </div>
     );
@@ -141,6 +216,10 @@ function VaultSection({ chain, vault, vaultId, roles, signerState }: VaultSectio
         {role("operator")}
         {role("treasury")}
       </dl>
+
+      {editingTreasury && isOwner && (
+        <TreasuryForm chain={chain} vaultId={vaultId} signer={signer} onDone={treasuryDone} onCancel={() => setEditingTreasury(false)} />
+      )}
 
       <div className="table-scroll">
         <table className="ledger striped">
@@ -653,7 +732,7 @@ export function Book({ api, chain, vault, vaultId, signerState, forgetKey }: Boo
 
   return (
     <main className="page">
-      <VaultSection chain={chain} vault={vault} vaultId={vaultId} roles={roles.data} signerState={signerState} />
+      <VaultSection chain={chain} vault={vault} vaultId={vaultId} roles={roles.data} onRolesChanged={roles.refresh} signerState={signerState} />
       <InvoicesSection api={api} chain={chain} vault={vault} vaultId={vaultId} signer={signer} isOperator={isOperator} />
       {unmatched.data && unmatched.data.length > 0 && <UnmatchedSection deposits={unmatched.data} explorerUrl={vault.explorer_url} />}
       <footer className="page-foot">

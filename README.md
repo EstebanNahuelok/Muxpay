@@ -110,7 +110,8 @@ npm run dev        # http://localhost:5173
    and registers it with the server.
 4. Create an invoice and open its payment link. "Pay with a test account" pays it; the
    panel marks it paid a few seconds later.
-5. Back in the panel: sweep to the treasury, set a daily refund limit, refund a payment.
+5. Back in the panel: send the funds to the treasury, set a daily refund limit, refund a payment.
+   The owner can also point the vault at another treasury with "Change".
 
 The interface is in English and Spanish.
 

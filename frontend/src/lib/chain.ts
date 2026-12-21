@@ -5,6 +5,7 @@ import {
   Address,
   Contract,
   Operation,
+  StrKey,
   TransactionBuilder,
   hash,
   nativeToScVal,
@@ -53,6 +54,9 @@ function refusalOf(message: string): ContractRefusal | undefined {
   if (message.includes("Error(Auth,")) return "not_authorized";
   return undefined;
 }
+
+export const isAccountOrContract = (value: string) =>
+  StrKey.isValidEd25519PublicKey(value) || StrKey.isValidContract(value);
 
 export class Chain {
   private readonly server: rpc.Server;
@@ -164,6 +168,10 @@ export class Chain {
 
   async setRefundLimit(signer: Signer, vault: string, token: string, dailyLimit: bigint): Promise<string> {
     return (await this.invoke(signer, vault, "set_refund_limit", address(token), i128(dailyLimit))).txHash;
+  }
+
+  async setTreasury(signer: Signer, vault: string, treasury: string): Promise<string> {
+    return (await this.invoke(signer, vault, "set_treasury", address(treasury))).txHash;
   }
 
   /** Deploys a vault owned by the signer, uploading the contract code first if the network lacks it. */
