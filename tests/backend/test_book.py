@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from factories import OTHER_CONTRACT, PAYER, VAULT, XLM, refunded, transfer
+from factories import OTHER_CONTRACT, PAYER, XLM, refunded, transfer
 
 from billing.book import current_book, ingest, sync
 from billing.models import Deposit, Refund
@@ -33,7 +33,7 @@ def test_ingest_stores_deposits_and_refunds(vault):
         transfer(500, muxed_id=7, event_id="e1", tx_hash="t1", ledger=101),
         refunded(30, ref_id=7, event_id="e2", tx_hash="t2", ledger=102),
     ]
-    assert ingest(events, VAULT) == 2
+    assert ingest(events, vault) == 2
 
     deposit, refund = Deposit.objects.get(), Refund.objects.get()
     assert (deposit.tx_hash, deposit.ledger, deposit.token, deposit.sender) == ("t1", 101, XLM, PAYER)
@@ -43,32 +43,32 @@ def test_ingest_stores_deposits_and_refunds(vault):
 
 def test_ingest_is_idempotent(vault):
     events = [transfer(500, muxed_id=7, event_id="e1"), refunded(event_id="e2")]
-    ingest(events, VAULT)
-    assert ingest(events, VAULT) == 0
+    ingest(events, vault)
+    assert ingest(events, vault) == 0
     assert (Deposit.objects.count(), Refund.objects.count()) == (1, 1)
 
 
 def test_ingest_ignores_events_that_are_not_about_the_vault(vault):
     events = [transfer(to=OTHER_CONTRACT, event_id="e1"), refunded(contract_id=OTHER_CONTRACT, event_id="e2")]
-    assert ingest(events, VAULT) == 0
+    assert ingest(events, vault) == 0
 
 
 def test_deposit_without_id_is_stored_without_id(vault):
-    ingest([transfer(500, event_id="e1")], VAULT)
+    ingest([transfer(500, event_id="e1")], vault)
     assert Deposit.objects.get().muxed_id is None
 
 
 def test_u64_ids_keep_every_digit(vault):
-    ingest([transfer(500, muxed_id=U64_MAX, event_id="e1")], VAULT)
+    ingest([transfer(500, muxed_id=U64_MAX, event_id="e1")], vault)
     assert Deposit.objects.get(muxed_id=U64_MAX).muxed_id == U64_MAX
 
 
-def test_book_matches_stored_deposits_to_invoices(make_invoice, make_deposit):
+def test_book_matches_stored_deposits_to_invoices(vault, make_invoice, make_deposit):
     row = make_invoice(amount_due=100)
-    make_deposit(100, muxed_id=row.pk)
+    make_deposit(100, muxed_id=row.number)
     make_deposit(5)
-    book = current_book()
-    assert book.state(row.pk).status.value == "paid"
+    book = current_book(vault)
+    assert book.state(row.number).status.value == "paid"
     assert [u.reason.value for u in book.unmatched] == ["no_id"]
 
 

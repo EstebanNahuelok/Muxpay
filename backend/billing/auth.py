@@ -1,17 +1,28 @@
-import hmac
+import hashlib
+import secrets
 
-from django.conf import settings
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import BasePermission
+
+from .models import Vault
 
 
-class HasApiKey(BasePermission):
-    """Allows requests that carry the merchant's key in the `X-Api-Key` header."""
+def new_key() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def hash_key(key: str) -> str:
+    """Keys are random and long, so a plain digest is enough to keep them out of the database."""
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+class HasVaultKey(BasePermission):
+    """Allows requests whose `X-Api-Key` header opens a vault, and puts it in `request.vault`."""
 
     def has_permission(self, request, view) -> bool:
         sent = request.headers.get("X-Api-Key", "")
-        return hmac.compare_digest(sent.encode(), settings.MUXPAY_API_KEY.encode())
-
-
-class ReadOnlyOrApiKey(HasApiKey):
-    def has_permission(self, request, view) -> bool:
-        return request.method in SAFE_METHODS or super().has_permission(request, view)
+        vault = Vault.objects.filter(key_hash=hash_key(sent)).first() if sent else None
+        if vault is None:
+            return False
+        vault.touch()
+        request.vault = vault
+        return True
