@@ -1,4 +1,4 @@
-"""Settings for a self-hosted, single-merchant Muxpay server.
+"""Settings for a Muxpay server.
 
 Configuration comes from the environment, or from `backend/.env` (see `.env.example`).
 """
@@ -57,13 +57,12 @@ TIME_ZONE = "UTC"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
-    "DEFAULT_PERMISSION_CLASSES": ["billing.auth.HasApiKey"],
+    "DEFAULT_PERMISSION_CLASSES": ["billing.auth.HasVaultKey"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "UNAUTHENTICATED_USER": None,
 }
 
-MUXPAY_API_KEY = required("MUXPAY_API_KEY")
 MUXPAY_RPC_URL = os.environ.get("MUXPAY_RPC_URL", RPC_URL)
 MUXPAY_WEBHOOK_URL = os.environ.get("MUXPAY_WEBHOOK_URL", "")
 MUXPAY_WEBHOOK_SECRET = os.environ.get("MUXPAY_WEBHOOK_SECRET", "")

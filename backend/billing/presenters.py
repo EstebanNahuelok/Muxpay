@@ -27,11 +27,12 @@ def asset_code(token: str) -> str | None:
     return next((code for code, contract in settings.MUXPAY_TOKENS.items() if contract == token), None)
 
 
-def public_invoice_json(state: InvoiceState, row: Invoice, vault: str) -> dict:
+def public_invoice_json(state: InvoiceState, row: Invoice) -> dict:
     """What a payer may see: enough to pay and to know whether the payment arrived."""
     return {
-        "id": row.pk,
-        "deposit_address": deposit_address(vault, row.pk),
+        "id": row.number,
+        "vault": row.vault.contract_id,
+        "deposit_address": deposit_address(row.vault.contract_id, row.number),
         "token": row.token,
         "asset": asset_code(row.token),
         "amount": from_stroops(row.amount_due),
@@ -42,9 +43,9 @@ def public_invoice_json(state: InvoiceState, row: Invoice, vault: str) -> dict:
     }
 
 
-def invoice_json(state: InvoiceState, row: Invoice, vault: str) -> dict:
+def invoice_json(state: InvoiceState, row: Invoice) -> dict:
     return {
-        **public_invoice_json(state, row, vault),
+        **public_invoice_json(state, row),
         "received": from_stroops(state.received),
         "refunded": from_stroops(state.refunded),
         "created_at": row.created_at.isoformat(),

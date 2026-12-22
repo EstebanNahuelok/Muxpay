@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 import requests
-from factories import VAULT
 
 from billing import webhooks
 from billing.book import current_book
@@ -32,37 +31,37 @@ def test_signature_is_hmac_sha256_of_the_body():
     assert sign(b'{"a":1}', "hook-secret") == f"sha256={expected}"
 
 
-def test_status_change_is_sent_once_and_signed(outbox, make_invoice, make_deposit):
+def test_status_change_is_sent_once_and_signed(outbox, vault, make_invoice, make_deposit):
     row = make_invoice(amount_due=100)
-    assert notify_changes(current_book(), VAULT) == 0
+    assert notify_changes(current_book(vault), vault) == 0
 
-    make_deposit(100, muxed_id=row.pk)
-    assert notify_changes(current_book(), VAULT) == 1
-    assert notify_changes(current_book(), VAULT) == 0
+    make_deposit(100, muxed_id=row.number)
+    assert notify_changes(current_book(vault), vault) == 1
+    assert notify_changes(current_book(vault), vault) == 0
 
     (request,) = outbox.requests
     payload = json.loads(request.body)
     assert request.url == "https://merchant.example/hooks"
     assert request.headers[SIGNATURE_HEADER] == sign(request.body, "hook-secret")
     assert payload["event"] == "invoice.updated"
-    assert (payload["invoice"]["id"], payload["invoice"]["status"]) == (row.pk, "paid")
+    assert (payload["invoice"]["id"], payload["invoice"]["status"]) == (row.number, "paid")
 
 
-def test_failed_delivery_is_retried(outbox, make_invoice, make_deposit):
+def test_failed_delivery_is_retried(outbox, vault, make_invoice, make_deposit):
     row = make_invoice(amount_due=100)
-    make_deposit(100, muxed_id=row.pk)
+    make_deposit(100, muxed_id=row.number)
 
     outbox.ok = False
-    assert notify_changes(current_book(), VAULT) == 0
+    assert notify_changes(current_book(vault), vault) == 0
     assert Invoice.objects.get().notified_status == "pending"
 
     outbox.ok = True
-    assert notify_changes(current_book(), VAULT) == 1
+    assert notify_changes(current_book(vault), vault) == 1
     assert Invoice.objects.get().notified_status == "paid"
     assert len(outbox.requests) == 2
 
 
-def test_network_errors_count_as_failed_deliveries(monkeypatch, settings, make_invoice, make_deposit):
+def test_network_errors_count_as_failed_deliveries(monkeypatch, settings, vault, make_invoice, make_deposit):
     settings.MUXPAY_WEBHOOK_URL = "https://merchant.example/hooks"
 
     def post(*args, **kwargs):
@@ -70,14 +69,14 @@ def test_network_errors_count_as_failed_deliveries(monkeypatch, settings, make_i
 
     monkeypatch.setattr(webhooks.requests, "post", post)
     row = make_invoice(amount_due=100)
-    make_deposit(100, muxed_id=row.pk)
-    assert notify_changes(current_book(), VAULT) == 0
+    make_deposit(100, muxed_id=row.number)
+    assert notify_changes(current_book(vault), vault) == 0
     assert Invoice.objects.get().notified_status == "pending"
 
 
-def test_without_a_webhook_url_nothing_is_sent(monkeypatch, make_invoice, make_deposit):
+def test_without_a_webhook_url_nothing_is_sent(monkeypatch, vault, make_invoice, make_deposit):
     monkeypatch.setattr(webhooks.requests, "post", lambda *a, **k: pytest.fail("no webhook is configured"))
     row = make_invoice(amount_due=100)
-    make_deposit(100, muxed_id=row.pk)
-    assert notify_changes(current_book(), VAULT) == 0
+    make_deposit(100, muxed_id=row.number)
+    assert notify_changes(current_book(vault), vault) == 0
     assert Invoice.objects.get().notified_status == "paid"

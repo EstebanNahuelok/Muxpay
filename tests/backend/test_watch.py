@@ -1,14 +1,16 @@
+from datetime import timedelta
 from io import StringIO
 from types import SimpleNamespace
 
 import pytest
 import requests
 from django.core.management import call_command
+from django.utils import timezone
 from factories import transfer
 from stellar_sdk.exceptions import SorobanRpcErrorResponse
 
 from billing.management.commands import watch
-from billing.models import Deposit, Invoice
+from billing.models import Deposit, Invoice, Vault
 
 STALE_CURSOR = SorobanRpcErrorResponse(-32600, "startLedger must be within the ledger range: 9000 - 9999")
 
@@ -48,7 +50,7 @@ def test_waits_for_a_vault(monkeypatch):
 
 def test_stores_new_events_and_updates_invoice_status(monkeypatch, make_invoice):
     row = make_invoice(amount_due=500)
-    out, _ = run_once(monkeypatch, FakeNet(page([transfer(500, muxed_id=row.pk)])))
+    out, _ = run_once(monkeypatch, FakeNet(page([transfer(500, muxed_id=row.number)])))
     assert "1 new events" in out
     assert Deposit.objects.count() == 1
     assert Invoice.objects.get().notified_status == "paid"
@@ -84,3 +86,23 @@ def test_invalid_start_ledger_is_reported_not_swallowed_as_a_stale_cursor(monkey
     _, err = run_once(monkeypatch, net)
     assert "will retry" in err
     assert len(net.calls) == 1
+
+
+def test_one_failing_vault_does_not_block_the_others(monkeypatch, vault, other_vault):
+    net = FakeNet(requests.ConnectionError("rpc unreachable"), page([transfer(to=other_vault.contract_id)]))
+    out, err = run_once(monkeypatch, net)
+    assert f"{vault.contract_id}: sync failed" in err
+    assert f"{other_vault.contract_id}: 1 new events" in out
+    assert Deposit.objects.get().vault == other_vault
+
+
+def test_idle_vaults_are_read_less_often(vault, other_vault):
+    now = timezone.now()
+    Vault.objects.update(synced_at=now, seen_at=now - timedelta(hours=1))
+    assert list(watch.due_vaults(everything=False)) == []
+
+    Vault.objects.filter(pk=vault.pk).update(seen_at=now)
+    assert list(watch.due_vaults(everything=False)) == [vault]
+
+    Vault.objects.update(seen_at=None, synced_at=now - watch.IDLE_EVERY - timedelta(seconds=1))
+    assert set(watch.due_vaults(everything=False)) == {vault, other_vault}

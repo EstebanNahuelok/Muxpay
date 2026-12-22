@@ -6,11 +6,10 @@ Needs the server and the watcher running (see the README):
     python backend/manage.py runserver
     python backend/manage.py watch
 
-Run: python -m muxpay.api_demo [--url http://127.0.0.1:8000] [--key change-me]
+Run: python -m muxpay.api_demo [--url http://127.0.0.1:8000]
 """
 
 import argparse
-import os
 import sys
 import time
 
@@ -25,9 +24,9 @@ PAYMENTS = {"exact": 10 * XLM, "short": 4 * XLM, "over": 12 * XLM}
 
 
 class Api:
-    def __init__(self, url: str, key: str):
+    def __init__(self, url: str):
         self.url = url.rstrip("/")
-        self.headers = {"X-Api-Key": key}
+        self.headers = {}
 
     def call(self, method: str, path: str, body: dict | None = None):
         response = requests.request(method, f"{self.url}{path}", json=body, headers=self.headers, timeout=120)
@@ -44,16 +43,14 @@ def pay(net: Testnet, payer: Keypair, to: str, amount: int) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--key", default=os.environ.get("MUXPAY_API_KEY", "change-me"))
     options = parser.parse_args()
-    api, net = Api(options.url, options.key), Testnet()
+    api, net = Api(options.url), Testnet()
 
-    vault = api.call("GET", "/api/vault/")["contract_id"]
-    if vault is None:
-        print("== No vault registered: deploying one")
-        owner, operator, treasury = (net.funded_account() for _ in range(3))
-        vault = net.deploy_vault(owner, operator.public_key, treasury.public_key)
-        api.call("PUT", "/api/vault/", {"contract_id": vault})
+    print("== Deploying a vault and registering it with the server")
+    owner, operator, treasury = (net.funded_account() for _ in range(3))
+    vault = net.deploy_vault(owner, operator.public_key, treasury.public_key)
+    # Registering returns the key that opens this vault's book.
+    api.headers["X-Api-Key"] = api.call("POST", "/api/vaults/", {"contract_id": vault})["api_key"]
     print(f"   vault {vault}")
 
     print("== Invoices created through the API")

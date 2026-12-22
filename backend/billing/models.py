@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.db import models
+from django.utils import timezone
 
 
 class BigIntegerTextField(models.CharField):
@@ -18,22 +21,33 @@ class BigIntegerTextField(models.CharField):
         return None if value is None else str(int(value))
 
 
+SEEN_EVERY = timedelta(seconds=30)
+
+
 class Vault(models.Model):
-    """The merchant's vault and how far its events have been read. There is one row."""
+    """A merchant's vault, the key that opens its book, and how far its events have been read."""
 
     contract_id = models.CharField(max_length=56, unique=True)
+    key_hash = models.CharField(max_length=64, unique=True)
     start_ledger = models.PositiveBigIntegerField()
     cursor = models.CharField(max_length=64, blank=True)
     synced_at = models.DateTimeField(null=True)
+    seen_at = models.DateTimeField(null=True)
+    next_invoice = models.PositiveBigIntegerField(default=1)
 
-    @classmethod
-    def current(cls) -> "Vault | None":
-        return cls.objects.first()
+    def touch(self) -> None:
+        """Records that someone is looking at this vault, so the watcher keeps it fresh."""
+        now = timezone.now()
+        if self.seen_at is None or now - self.seen_at > SEEN_EVERY:
+            self.seen_at = now
+            self.save(update_fields=["seen_at"])
 
 
 class Invoice(models.Model):
-    """A request for payment. Its primary key is the muxed id of its deposit address."""
+    """A request for payment. Its number is the muxed id of its deposit address."""
 
+    vault = models.ForeignKey(Vault, on_delete=models.CASCADE, related_name="invoices")
+    number = models.PositiveBigIntegerField()
     token = models.CharField(max_length=56)
     amount_due = BigIntegerTextField()
     description = models.CharField(max_length=200, blank=True)
@@ -42,12 +56,14 @@ class Invoice(models.Model):
     notified_status = models.CharField(max_length=10, default="pending")
 
     class Meta:
-        ordering = ["-id"]
+        ordering = ["-number"]
+        constraints = [models.UniqueConstraint(fields=["vault", "number"], name="invoice_number_per_vault")]
 
 
 class Deposit(models.Model):
     """A token payment into the vault, as reported by the token contract's event."""
 
+    vault = models.ForeignKey(Vault, on_delete=models.CASCADE, related_name="%(class)ss")
     event_id = models.CharField(max_length=64, unique=True)
     tx_hash = models.CharField(max_length=64)
     ledger = models.PositiveBigIntegerField()
@@ -64,6 +80,7 @@ class Deposit(models.Model):
 class Refund(models.Model):
     """A refund paid out by the vault, as reported by its `refunded` event."""
 
+    vault = models.ForeignKey(Vault, on_delete=models.CASCADE, related_name="%(class)ss")
     event_id = models.CharField(max_length=64, unique=True)
     tx_hash = models.CharField(max_length=64)
     ledger = models.PositiveBigIntegerField()

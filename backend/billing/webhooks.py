@@ -10,7 +10,7 @@ from django.conf import settings
 
 from muxpay.reconcile import Book
 
-from .models import Invoice
+from .models import Vault
 from .presenters import invoice_json
 
 logger = logging.getLogger(__name__)
@@ -32,17 +32,17 @@ def deliver(payload: dict) -> bool:
         return False
 
 
-def notify_changes(book: Book, vault: str) -> int:
-    """Sends `invoice.updated` for every invoice whose status changed since the last
-    successful delivery. A failed delivery is retried on the next call."""
-    rows = Invoice.objects.in_bulk()
+def notify_changes(book: Book, vault: Vault) -> int:
+    """Sends `invoice.updated` for every invoice of `vault` whose status changed since the
+    last successful delivery. A failed delivery is retried on the next call."""
+    rows = {row.number: row for row in vault.invoices.select_related("vault")}
     sent = 0
     for state in book.invoices:
         row = rows[state.invoice.muxed_id]
         if row.notified_status == state.status.value:
             continue
         if settings.MUXPAY_WEBHOOK_URL:
-            if not deliver({"event": "invoice.updated", "invoice": invoice_json(state, row, vault)}):
+            if not deliver({"event": "invoice.updated", "invoice": invoice_json(state, row)}):
                 continue
             sent += 1
         row.notified_status = state.status.value
