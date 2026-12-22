@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import vaultWasmUrl from "../../../contracts/wasm/muxpay_vault.wasm?url";
-import { SignerControl, describeFailure, useSigner, type SignerState } from "../components/account";
-import { Button, Field, Notice } from "../components/ui";
+import { SignerChoice, describeFailure, useSigner, type SignerState } from "../components/account";
+import { Button, Field, Glossary, Notice, Rich, SetupProgress } from "../components/ui";
 import { ApiError, merchantApi, type MerchantApi, type VaultInfo } from "../lib/api";
 import { Chain, isAccountOrContract } from "../lib/chain";
 import { useStored } from "../lib/hooks";
@@ -33,16 +33,22 @@ function ConnectServer({ onConnected }: { onConnected: (key: string) => void }) 
 
   return (
     <main className="page narrow">
+      <SetupProgress current={1} />
       <h1>{t("key.title")}</h1>
       <p className="lede">{t("key.body")}</p>
       <form className="stack" onSubmit={submit}>
+        <p className="where">
+          <Rich text={t("key.where")} />
+        </p>
         <Field
           label={t("key.label")}
+          hint={t("key.hint")}
           type="password"
           autoComplete="off"
           value={key}
           onChange={(event) => setKey(event.target.value)}
           error={error}
+          autoFocus
           required
         />
         <Button type="submit" variant="primary" busy={busy}>
@@ -122,19 +128,24 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
   }
 
   const busy = progress !== null;
+  const rolesReady = isAccountOrContract(operator) && isAccountOrContract(treasury);
+  const stepState = (done: boolean, open: boolean) => (done ? "done" : open ? "current" : "locked");
   return (
     <main className="page narrow">
+      <SetupProgress current={2} />
       <h1>{t("deploy.title")}</h1>
       <p className="lede">{t("deploy.body")}</p>
 
       <ol className="steps">
-        <li>
+        <li data-state={stepState(signer !== null, true)}>
           <h2>{t("deploy.stepSigner")}</h2>
-          <SignerControl state={signerState} explorerUrl={explorerUrl} />
+          <p className="step-body">{t("deploy.signerBody")}</p>
+          <SignerChoice state={signerState} explorerUrl={explorerUrl} />
         </li>
-        <li aria-disabled={!signer}>
+        <li data-state={stepState(signer !== null && rolesReady, signer !== null)} aria-disabled={!signer}>
           <h2>{t("deploy.stepRoles")}</h2>
-          <form className="stack" id="deploy-form" onSubmit={deploy}>
+          <p className="step-body">{signer ? t("deploy.rolesBody") : t("deploy.needsSigner")}</p>
+          <form className="stack" id="deploy-form" onSubmit={deploy} hidden={!signer}>
             <Field label={t("deploy.owner")} hint={t("deploy.ownerHint")} value={signer?.address ?? ""} readOnly disabled={!signer} />
             <Field
               label={t("deploy.operator")}
@@ -161,8 +172,9 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
             />
           </form>
         </li>
-        <li aria-disabled={!signer}>
+        <li data-state={stepState(false, signer !== null && rolesReady)} aria-disabled={!signer}>
           <h2>{t("deploy.stepDeploy")}</h2>
+          <p className="step-body">{t("deploy.deployBody")}</p>
           <Button type="submit" form="deploy-form" variant="primary" disabled={!signer} busy={busy}>
             {t("deploy.submit")}
           </Button>
@@ -176,6 +188,7 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
         <form className="stack" onSubmit={registerExisting}>
           <Field
             label={t("deploy.existingLabel")}
+            hint={t("deploy.existingHint")}
             value={existing}
             onChange={(event) => setExisting(event.target.value)}
             spellCheck={false}
@@ -184,6 +197,7 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
           <Button type="submit">{t("deploy.existingSubmit")}</Button>
         </form>
       </details>
+      <Glossary />
     </main>
   );
 }

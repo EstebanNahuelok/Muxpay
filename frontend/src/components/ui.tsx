@@ -9,6 +9,9 @@ const ICONS = {
   external: "M9 3h4v4M13 3 7.5 8.5M11 9.5v3.25a.75.75 0 0 1-.75.75h-7a.75.75 0 0 1-.75-.75v-7A.75.75 0 0 1 3.25 5H6.5",
   plus: "M8 3v10M3 8h10",
   chevron: "m6 4 4 4-4 4",
+  done: "m3.5 8.25 2.75 2.75L12.5 4.75",
+  moon: "M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85Z",
+  sun: "M8 5.25a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5ZM8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9",
   link: "M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2-2a2.5 2.5 0 0 0-3.54-3.54l-.75.75M9.25 6.75a2.5 2.5 0 0 0-3.54 0l-2 2a2.5 2.5 0 0 0 3.54 3.54l.75-.75",
 } as const;
 
@@ -123,7 +126,7 @@ export function Amount({ value, asset, tone }: { value: string; asset?: string |
 export function StatusBadge({ status }: { status: InvoiceStatus }) {
   const { t } = useI18n();
   return (
-    <span className="status" data-status={status}>
+    <span className="status" data-status={status} title={t(`statusHint.${status}`)}>
       {t(`status.${status}`)}
     </span>
   );
@@ -170,18 +173,19 @@ export function Field({ label, hint, error, suffix, ...input }: FieldProps) {
 
 interface SelectProps {
   label: string;
+  hint?: string;
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
 }
 
-export function Select({ label, value, onChange, options }: SelectProps) {
+export function Select({ label, hint, value, onChange, options }: SelectProps) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="field-control">
-        <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <select id={id} value={value} onChange={(event) => onChange(event.target.value)} aria-describedby={hint ? `${id}-hint` : undefined}>
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -189,6 +193,50 @@ export function Select({ label, value, onChange, options }: SelectProps) {
           ))}
         </select>
       </div>
+      {hint && (
+        <p className="field-hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
     </div>
+  );
+}
+
+const GLOSSARY = ["vault", "address", "treasury", "account", "transaction", "ledger", "testnet"] as const;
+
+/** Plain-language meanings of the words the panel cannot avoid. */
+export function Glossary() {
+  const { t } = useI18n();
+  return (
+    <details className="disclosure glossary">
+      <summary>{t("glossary.title")}</summary>
+      <dl>
+        {GLOSSARY.map((term) => (
+          <div key={term}>
+            <dt>{t(`glossary.${term}`)}</dt>
+            <dd>{t(`glossary.${term}Body`)}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** Where the merchant is in the first-run setup: server, vault, then charging. */
+export function SetupProgress({ current }: { current: 1 | 2 }) {
+  const { t } = useI18n();
+  const steps = ["setup.server", "setup.vault", "setup.charge"] as const;
+  return (
+    <ol className="setup-progress" aria-label={t("setup.label")}>
+      {steps.map((key, index) => {
+        const state = index + 1 < current ? "done" : index + 1 === current ? "current" : "next";
+        return (
+          <li key={key} data-state={state} aria-current={state === "current" ? "step" : undefined}>
+            <span className="setup-mark">{state === "done" ? <Icon name="done" /> : index + 1}</span>
+            {t(key)}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

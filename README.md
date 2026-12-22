@@ -106,12 +106,13 @@ npm run dev        # http://localhost:5173
    `.env.example`).
 2. Choose "Use a test account". It creates a throwaway testnet account in the browser, so
    no wallet is needed. "Connect Varial" uses the wallet extension instead.
-3. Choose "Use a new test treasury", then "Deploy vault". The panel deploys the contract
+3. Choose "Use a new test treasury", then "Create vault". The panel deploys the contract
    and registers it with the server.
-4. Create an invoice and open its payment link. "Pay with a test account" pays it; the
-   panel marks it paid a few seconds later.
-5. Back in the panel: send the funds to the treasury, set a daily refund limit, refund a payment.
-   The owner can also point the vault at another treasury with "Change".
+4. The "Getting started" guide shows the next step. Create an invoice and open its payment
+   link. "Pay with a test account" pays it; the panel marks it paid a few seconds later.
+5. Back in the panel, under "Money in the vault": send the funds to the treasury, set a daily
+   refund limit ("Change daily limit"), and refund a payment from the invoice's details. The
+   owner can also point the vault at another treasury with "Change".
 
 The interface is in English and Spanish.
 

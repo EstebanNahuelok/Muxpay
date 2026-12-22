@@ -1,10 +1,10 @@
 import { Address as StellarAddress } from "@stellar/stellar-sdk";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Address, Amount, Button, DepositAddress, Field, Icon, Notice, Rich, Select, StatusBadge } from "../components/ui";
+import { Address, Amount, Button, CopyButton, DepositAddress, Field, Glossary, Icon, Notice, Rich, Select, StatusBadge } from "../components/ui";
 import type { Invoice, InvoiceStatus, MerchantApi, Token, UnmatchedDeposit, VaultInfo } from "../lib/api";
-import { fromStroops, isAmount, toStroops } from "../lib/amounts";
+import { formatAmount, fromStroops, isAmount, toStroops } from "../lib/amounts";
 import { isAccountOrContract, type Chain, type Signer, type VaultRoles } from "../lib/chain";
-import { usePolling } from "../lib/hooks";
+import { usePolling, useStored } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { SignerControl, describeFailure, type SignerState } from "../components/account";
 
@@ -69,6 +69,7 @@ function TreasuryForm({ chain, vaultId, signer, onDone, onCancel }: TreasuryForm
     <form className="inline-form" onSubmit={submit}>
       <Field
         label={t("vault.newTreasury")}
+        hint={t("vault.newTreasuryHint")}
         value={treasury}
         onChange={(event) => setTreasury(event.target.value.trim())}
         error={fieldError}
@@ -93,12 +94,14 @@ interface VaultSectionProps {
   vaultId: string;
   roles: VaultRoles | undefined;
   onRolesChanged: () => void;
-  signerState: SignerState;
+  signer: Signer | null;
+  onSwept: () => void;
 }
 
-function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerState }: VaultSectionProps) {
-  const { t } = useI18n();
-  const { signer } = signerState;
+const short = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`;
+
+function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signer, onSwept }: VaultSectionProps) {
+  const { t, locale } = useI18n();
   const explorer = vault.explorer_url;
   const holdings = usePolling<(Holding | null)[]>(
     () =>
@@ -127,7 +130,7 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
 
   const isOperator = signer !== null && signer.address === roles?.operator;
   const isOwner = signer !== null && signer.address === roles?.owner;
-  const stale = !vault.synced_at || Date.now() - Date.parse(vault.synced_at) > WATCHER_STALE_MS;
+  const isTreasury = signer !== null && signer.address === roles?.treasury;
 
   function start(kind: "sweep" | "limit", holding: Holding) {
     setAction({ kind, holding });
@@ -162,7 +165,7 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
     setBusy(true);
     setFieldError(null);
     try {
-      const values = { amount, asset: holding.token.code };
+      const values = { amount: formatAmount(fromStroops(stroops), locale), asset: holding.token.code };
       const txHash =
         kind === "sweep"
           ? await chain.sweep(signer, vaultId, holding.token.contract, stroops)
@@ -170,6 +173,7 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
       setOutcome({ tone: "success", text: t(kind === "sweep" ? "vault.swept" : "vault.limitSet", values), txHash });
       setAction(null);
       holdings.refresh();
+      if (kind === "sweep") onSwept();
     } catch (reason) {
       setOutcome({ tone: "error", text: describeFailure(t, reason) });
     } finally {
@@ -180,7 +184,9 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
   const role = (name: "owner" | "operator" | "treasury") =>
     roles && (
       <div>
-        <dt>{t(`vault.${name}`)}</dt>
+        <dt>
+          {t(`vault.${name}`)} <span className="role-note">{t(`vault.${name}Role`)}</span>
+        </dt>
         <dd>
           <Address value={roles[name]} href={`${explorer}/${roles[name].startsWith("C") ? "contract" : "account"}/${roles[name]}`} />
           {signer?.address === roles[name] && <span className="you">{t("vault.you")}</span>}
@@ -197,25 +203,21 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
     <section className="section" aria-labelledby="vault-title">
       <div className="section-head">
         <h2 id="vault-title">{t("vault.title")}</h2>
-        <Address value={vaultId} href={`${explorer}/contract/${vaultId}`} />
-        <div className="section-head-end">
-          <SignerControl state={signerState} explorerUrl={explorer} />
-        </div>
+        <span className="labelled">
+          <span className="meta">{t("vault.address")}</span>
+          <Address value={vaultId} href={`${explorer}/contract/${vaultId}`} />
+        </span>
       </div>
-
-      {stale ? (
-        <Notice tone="warn">
-          <Rich text={t("vault.watcherOff")} />
-        </Notice>
-      ) : (
-        <p className="meta">{t("vault.synced", { ledger: vault.synced_ledger ?? "" })}</p>
-      )}
+      <p className="section-lede">{t("vault.body")}</p>
 
       <dl className="roles">
         {role("owner")}
         {role("operator")}
         {role("treasury")}
       </dl>
+
+      {roles && !signer && <Notice tone="info">{t("vault.viewOnly")}</Notice>}
+      {roles && signer && !isOperator && !isOwner && !isTreasury && <Notice tone="info">{t("vault.noRole")}</Notice>}
 
       {editingTreasury && isOwner && (
         <TreasuryForm chain={chain} vaultId={vaultId} signer={signer} onDone={treasuryDone} onCancel={() => setEditingTreasury(false)} />
@@ -291,6 +293,13 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signerStat
         <form className="inline-form" onSubmit={submit}>
           <Field
             label={`${t(action.kind === "sweep" ? "vault.sweepAmount" : "vault.limitLabel")} (${action.holding.token.code})`}
+            hint={
+              action.kind === "limit"
+                ? t("vault.limitHint")
+                : roles
+                  ? t("vault.sweepHint", { treasury: short(roles.treasury) })
+                  : undefined
+            }
             inputMode="decimal"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
@@ -341,11 +350,12 @@ function NewInvoiceForm({ api, tokens, onCreated, onCancel }: { api: MerchantApi
 
   return (
     <form className="inline-form" onSubmit={submit}>
-      <Field label={t("new.amount")} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} error={error} autoFocus required />
-      <Select label={t("new.asset")} value={asset} onChange={setAsset} options={tokens.map((token) => ({ value: token.code, label: token.code }))} />
+      <Field label={t("new.amount")} hint={t("new.amountHint")} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} error={error} autoFocus required />
+      <Select label={t("new.asset")} hint={t("new.assetHint")} value={asset} onChange={setAsset} options={tokens.map((token) => ({ value: token.code, label: token.code }))} />
       <Field label={t("new.description")} hint={t("new.descriptionHint")} maxLength={200} value={description} onChange={(event) => setDescription(event.target.value)} />
       <Select
         label={t("new.expires")}
+        hint={t("new.expiresHint")}
         value={expiry}
         onChange={setExpiry}
         options={(["never", "hour", "day", "week"] as const).map((value) => ({ value, label: t(`new.${value}`) }))}
@@ -389,6 +399,14 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const link = `${window.location.origin}/pay/${invoice.id}`;
+  const refundedSome = toStroops(invoice.refunded) > 0n;
+  const helpKey = invoice.status === "partial" && refundedSome ? "statusHelp.partialRefunded" : (`statusHelp.${invoice.status}` as const);
+  const help = t(helpKey, {
+    due: formatAmount(invoice.balance_due, locale),
+    extra: formatAmount(fromStroops(excess > 0n ? excess : 0n), locale),
+    asset,
+  });
+  const helpTone = ({ paid: "success", overpaid: "success", partial: "warn", expired: "warn", pending: "info", refunded: "info" } as const)[invoice.status];
 
   async function refund(event: FormEvent) {
     event.preventDefault();
@@ -399,7 +417,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
     setFieldError(null);
     try {
       const txHash = await chain.refund(signer, vaultId, { token: invoice.token, to, amount: toStroops(amount), invoiceId: invoice.id });
-      setOutcome({ tone: "success", text: t("refund.done", { amount, asset }), txHash });
+      setOutcome({ tone: "success", text: t("refund.done", { amount: formatAmount(fromStroops(toStroops(amount)), locale), asset }), txHash });
     } catch (reason) {
       setOutcome({ tone: "error", text: describeFailure(t, reason) });
     } finally {
@@ -409,6 +427,9 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
 
   return (
     <div className="detail">
+      <div className="detail-status">
+        <Notice tone={helpTone}>{help}</Notice>
+      </div>
       <div>
         <h3>{t("invoices.deposits")}</h3>
         {invoice.deposits.length === 0 ? (
@@ -443,18 +464,23 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
           <div>
             <dt>{t("invoices.link")}</dt>
             <dd>
-              <a href={link} target="_blank" rel="noreferrer">
-                {link}
-              </a>
+              <span className="address">
+                <a href={link} target="_blank" rel="noreferrer">
+                  {link}
+                </a>
+                <CopyButton value={link} label={t("invoices.copyLink")} />
+              </span>
+              <p className="field-hint">{t("invoices.linkHint")}</p>
             </dd>
           </div>
           <div>
             <dt>{t("invoices.address")}</dt>
             <dd>
               <DepositAddress value={invoice.deposit_address} full />
+              <p className="field-hint">{t("invoices.addressHint")}</p>
             </dd>
           </div>
-          {toStroops(invoice.refunded) > 0n && (
+          {refundedSome && (
             <div>
               <dt>{t("invoices.refunded")}</dt>
               <dd>
@@ -474,7 +500,8 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
       {net > 0n && (
         <form className="stack" onSubmit={refund}>
           <h3>{t("refund.title")}</h3>
-          {!isOperator && <p className="muted">{t("refund.needsOperator")}</p>}
+          <p className="step-body">{t("refund.body")}</p>
+          {!isOperator && <Notice tone="info">{t("refund.needsOperator")}</Notice>}
           <Field
             label={`${t("refund.amount")} (${asset})`}
             inputMode="decimal"
@@ -527,24 +554,38 @@ interface InvoicesProps {
   vaultId: string;
   signer: Signer | null;
   isOperator: boolean;
+  invoices: Invoice[] | undefined;
+  refresh: () => void;
+  creating: boolean;
+  setCreating: (creating: boolean) => void;
+  /** The getting started guide is showing, with its own "New invoice" button. */
+  guided: boolean;
 }
 
-function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator }: InvoicesProps) {
+function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoices, refresh, creating, setCreating, guided }: InvoicesProps) {
   const { t } = useI18n();
-  const invoices = usePolling(api.invoices, 3000);
   const [filter, setFilter] = useState<InvoiceStatus | "all">("all");
-  const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
-  const changed = useStatusChanges(invoices.data);
+  const changed = useStatusChanges(invoices);
 
-  const all = invoices.data ?? [];
+  const all = invoices ?? [];
   const shown = filter === "all" ? all : all.filter((invoice) => invoice.status === filter);
   const count = (status: InvoiceStatus) => all.filter((invoice) => invoice.status === status).length;
   const tabs: (InvoiceStatus | "all")[] = ["all", ...STATUSES.filter((status) => count(status) > 0)];
 
   let body: ReactNode;
-  if (!invoices.data) body = <p className="muted">{t("app.loading")}</p>;
-  else if (all.length === 0) body = <p className="empty">{t("invoices.empty")}</p>;
+  if (!invoices) body = <p className="muted">{t("app.loading")}</p>;
+  else if (all.length === 0)
+    body = creating ? null : (
+      <div className="empty">
+        <p className="empty-title">{t("invoices.empty")}</p>
+        <ol className="empty-steps">
+          <li>{t("invoices.emptyStep1")}</li>
+          <li>{t("invoices.emptyStep2")}</li>
+          <li>{t("invoices.emptyStep3")}</li>
+        </ol>
+      </div>
+    );
   else if (shown.length === 0) body = <p className="empty">{t("invoices.emptyFilter")}</p>;
   else
     body = (
@@ -604,6 +645,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator }: Inv
                       <DepositAddress value={invoice.deposit_address} />
                     </td>
                     <td className="actions">
+                      <CopyButton value={`${window.location.origin}/pay/${invoice.id}`} label={t("invoices.copyLink")} />
                       <a className="icon-button" href={`/pay/${invoice.id}`} target="_blank" rel="noreferrer" title={t("invoices.openLink")}>
                         <Icon name="link" />
                         <span className="visually-hidden">{t("invoices.openLink")}</span>
@@ -646,7 +688,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator }: Inv
           </div>
         )}
         <div className="section-head-end">
-          {!creating && (
+          {!creating && !(guided && all.length === 0) && (
             <Button variant="primary" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               {t("invoices.new")}
@@ -654,6 +696,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator }: Inv
           )}
         </div>
       </div>
+      <p className="section-lede">{t("invoices.body")}</p>
       {creating && (
         <NewInvoiceForm
           api={api}
@@ -663,7 +706,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator }: Inv
             setCreating(false);
             setFilter("all");
             setOpen(invoice.id);
-            invoices.refresh();
+            refresh();
           }}
         />
       )}
@@ -714,6 +757,76 @@ function UnmatchedSection({ deposits, explorerUrl }: { deposits: UnmatchedDeposi
   );
 }
 
+type GuideStep = "vault" | "invoice" | "pay" | "sweep";
+
+interface GuideProps {
+  invoices: Invoice[];
+  swept: boolean;
+  onNewInvoice: () => void;
+  onHide: () => void;
+}
+
+/** First-run checklist: what is done, and the one thing to do next. */
+function Guide({ invoices, swept, onNewInvoice, onHide }: GuideProps) {
+  const { t } = useI18n();
+  const latest = invoices.reduce<Invoice | null>((last, invoice) => (!last || invoice.id > last.id ? invoice : last), null);
+  const done: Record<GuideStep, boolean> = {
+    vault: true,
+    invoice: invoices.length > 0,
+    pay: invoices.some((invoice) => toStroops(invoice.received) > 0n),
+    sweep: swept,
+  };
+  const steps: GuideStep[] = ["vault", "invoice", "pay", "sweep"];
+  const current = steps.find((step) => !done[step]);
+
+  let action: ReactNode = null;
+  if (current === "invoice")
+    action = (
+      <Button variant="primary" onClick={onNewInvoice}>
+        <Icon name="plus" />
+        {t("invoices.new")}
+      </Button>
+    );
+  else if (current === "pay" && latest)
+    action = (
+      <a className="explorer-link" href={`/pay/${latest.id}`} target="_blank" rel="noreferrer">
+        {t("guide.payOpen", { id: latest.id })}
+        <Icon name="external" />
+      </a>
+    );
+
+  return (
+    <section className="guide" aria-labelledby="guide-title">
+      <div className="guide-head">
+        <h2 id="guide-title">{t("guide.title")}</h2>
+        <Button variant="quiet" onClick={onHide}>
+          {t("guide.hide")}
+        </Button>
+      </div>
+      {current ? (
+        <ol className="steps compact">
+          {steps.map((step) => (
+            <li key={step} data-state={done[step] ? "done" : step === current ? "current" : "locked"} aria-current={step === current ? "step" : undefined}>
+              <h3>
+                {t(`guide.${step}`)}
+                {done[step] && <span className="visually-hidden"> ({t("guide.doneLabel")})</span>}
+              </h3>
+              {step === current && step !== "vault" && (
+                <>
+                  <p className="step-body">{t(`guide.${step}Body`)}</p>
+                  {action}
+                </>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Notice tone="success">{t("guide.done")}</Notice>
+      )}
+    </section>
+  );
+}
+
 interface BookProps {
   api: MerchantApi;
   chain: Chain;
@@ -727,19 +840,74 @@ export function Book({ api, chain, vault, vaultId, signerState, forgetKey }: Boo
   const { t } = useI18n();
   const roles = usePolling(() => chain.roles(vaultId), 30_000);
   const unmatched = usePolling(api.unmatched, 5000);
+  const invoices = usePolling(api.invoices, 3000);
+  const [creating, setCreating] = useState(false);
+  const [guideHidden, setGuideHidden] = useStored("muxpay.guide.hidden");
+  const [swept, setSwept] = useStored(`muxpay.guide.swept.${vaultId}`);
   const { signer } = signerState;
   const isOperator = signer !== null && signer.address === roles.data?.operator;
+  const stale = !vault.synced_at || Date.now() - Date.parse(vault.synced_at) > WATCHER_STALE_MS;
 
   return (
-    <main className="page">
-      <VaultSection chain={chain} vault={vault} vaultId={vaultId} roles={roles.data} onRolesChanged={roles.refresh} signerState={signerState} />
-      <InvoicesSection api={api} chain={chain} vault={vault} vaultId={vaultId} signer={signer} isOperator={isOperator} />
-      {unmatched.data && unmatched.data.length > 0 && <UnmatchedSection deposits={unmatched.data} explorerUrl={vault.explorer_url} />}
-      <footer className="page-foot">
-        <Button variant="quiet" onClick={forgetKey}>
-          {t("key.forget")}
-        </Button>
-      </footer>
-    </main>
+    <>
+      <header className="board">
+        <div className="page-head">
+          <div className="page-head-text">
+            <h1>{t("book.title")}</h1>
+            <p className="lede">{t("book.body")}</p>
+            {!stale && <p className="meta sync">{t("vault.synced", { ledger: vault.synced_ledger ?? "" })}</p>}
+          </div>
+          <div className="page-head-account">
+            <SignerControl state={signerState} explorerUrl={vault.explorer_url} />
+          </div>
+        </div>
+      </header>
+      <main className="page on-board">
+        {stale && (
+          <Notice tone="warn">
+            <Rich text={t("vault.watcherOff")} />
+          </Notice>
+        )}
+
+        {!guideHidden && invoices.data && (
+          <Guide invoices={invoices.data} swept={swept !== null} onNewInvoice={() => setCreating(true)} onHide={() => setGuideHidden("1")} />
+        )}
+
+        <InvoicesSection
+          api={api}
+          chain={chain}
+          vault={vault}
+          vaultId={vaultId}
+          signer={signer}
+          isOperator={isOperator}
+          invoices={invoices.data}
+          refresh={invoices.refresh}
+          creating={creating}
+          setCreating={setCreating}
+          guided={!guideHidden}
+        />
+        <VaultSection
+          chain={chain}
+          vault={vault}
+          vaultId={vaultId}
+          roles={roles.data}
+          onRolesChanged={roles.refresh}
+          signer={signer}
+          onSwept={() => setSwept("1")}
+        />
+        {unmatched.data && unmatched.data.length > 0 && <UnmatchedSection deposits={unmatched.data} explorerUrl={vault.explorer_url} />}
+        <Glossary />
+        <footer className="page-foot">
+          {guideHidden && (
+            <Button variant="quiet" onClick={() => setGuideHidden(null)}>
+              {t("book.showGuide")}
+            </Button>
+          )}
+          <Button variant="quiet" onClick={forgetKey}>
+            {t("key.forget")}
+          </Button>
+        </footer>
+      </main>
+    </>
   );
 }

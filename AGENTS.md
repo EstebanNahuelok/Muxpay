@@ -120,8 +120,12 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
   secret in `localStorage` and are for testnet only.
 - Buttons for sweep, refund and limit are enabled only when the connected account holds
   the role the contract will ask for.
-- Design tokens live at the top of `src/styles.css`. Light theme, one accent (blue) for
-  primary actions, red only for amounts still owed and errors. No modals: forms open inline.
+- Design tokens live at the top of `src/styles.css`, light values in `:root` and dark values
+  in `:root[data-theme="dark"]`; every color goes through a token so both themes stay in step.
+  The theme follows the system until the user picks one (`muxpay.theme` in `localStorage`;
+  `index.html` sets it before the first paint). Blue only for things you can press, signal
+  yellow only for "live" and the current step, red only for amounts still owed and errors.
+  No modals: forms open inline. DESIGN.md records the visual system.
 - Absolutely positioned children (such as `.visually-hidden`) need a positioned ancestor
   inside scroll containers, or they widen the page.
 - Verify UI changes in a real browser against testnet: run the server, the watcher and

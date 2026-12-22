@@ -20,3 +20,6 @@ target/
 
 # Soroban test snapshots
 test_snapshots/
+
+# Design tooling scratch files
+.impeccable/

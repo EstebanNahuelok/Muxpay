@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { describeFailure } from "../components/account";
 import { Address, Amount, Button, DepositAddress, Notice, StatusBadge } from "../components/ui";
 import { ApiError, publicApi, type PublicInvoice, type VaultInfo } from "../lib/api";
-import { fromStroops, toStroops } from "../lib/amounts";
+import { formatAmount, fromStroops, toStroops } from "../lib/amounts";
 import { Chain, type Signer } from "../lib/chain";
 import { usePolling } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
@@ -67,25 +67,44 @@ export function Checkout({ invoiceId, vault }: { invoiceId: number; vault: Vault
         </p>
 
         {invoice.status === "paid" && <Notice tone="success">{t("pay.paid")}</Notice>}
-        {invoice.status === "overpaid" && <Notice tone="success">{t("pay.overpaid", { extra: fromStroops(-due), asset })}</Notice>}
+        {invoice.status === "overpaid" && <Notice tone="success">{t("pay.overpaid", { extra: formatAmount(fromStroops(-due), locale), asset })}</Notice>}
         {invoice.status === "refunded" && <Notice tone="info">{t("pay.refunded")}</Notice>}
         {invoice.status === "expired" && <Notice tone="warn">{t("pay.expired")}</Notice>}
+        {!open && sentTx && (
+          <p className="slip-sent">
+            {t("invoices.transaction")} <Address value={sentTx} href={`${vault.explorer_url}/tx/${sentTx}`} />
+          </p>
+        )}
 
         {open && (
           <>
-            <p className="slip-instructions">{t("pay.instructions")}</p>
+            {invoice.status === "partial" && <Notice tone="warn">{t("pay.partialHelp")}</Notice>}
+            <section className="slip-howto" aria-labelledby="howto-title">
+              <h2 id="howto-title" className="slip-label">
+                {t("pay.howTo")}
+              </h2>
+              <ol className="pay-steps">
+                <li>{t("pay.step1")}</li>
+                <li>{t("pay.step2", { amount: formatAmount(invoice.balance_due, locale), asset })}</li>
+                <li>{t("pay.step3")}</li>
+              </ol>
+            </section>
             <div className="slip-payto">
               <div>
                 <p className="slip-label">{t("pay.address")}</p>
                 <DepositAddress value={invoice.deposit_address} full />
+                <p className="field-hint">{t("pay.noMemo")}</p>
               </div>
-              <QRCodeSVG className="slip-qr" value={invoice.deposit_address} size={132} marginSize={0} bgColor="transparent" fgColor="currentColor" title={t("pay.qr")} />
+              <div className="slip-qr">
+                {/* Dark modules on white in both themes: inverted codes scan badly. */}
+                <QRCodeSVG value={invoice.deposit_address} size={132} marginSize={0} bgColor="#ffffff" fgColor="#0f1b2d" title={t("pay.qr")} />
+              </div>
             </div>
 
             {sentTx ? (
-              <Notice tone="info">
-                {t("pay.sent")} <Address value={sentTx} href={`${vault.explorer_url}/tx/${sentTx}`} />
-              </Notice>
+              <p className="slip-sent">
+                {t("invoices.transaction")} <Address value={sentTx} href={`${vault.explorer_url}/tx/${sentTx}`} />
+              </p>
             ) : (
               <div className="slip-actions">
                 <Button variant="primary" busy={paying} onClick={() => pay(() => connectWallet(vault.network_passphrase))}>
@@ -94,10 +113,14 @@ export function Checkout({ invoiceId, vault }: { invoiceId: number; vault: Vault
                 <Button busy={paying} onClick={payWithTestAccount}>
                   {t("pay.test")}
                 </Button>
-                <p className="field-hint">{t("signer.testHint")}</p>
+                <p className="field-hint">{t("pay.testHint")}</p>
               </div>
             )}
             {error && <Notice tone="error">{error}</Notice>}
+            <p className="waiting" role="status">
+              <span className="pulse" aria-hidden="true" />
+              {sentTx ? t("pay.sent") : t("pay.waiting")}
+            </p>
           </>
         )}
 
