@@ -1,73 +1,23 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import vaultWasmUrl from "../../../contracts/wasm/muxpay_vault.wasm?url";
 import { SignerChoice, describeFailure, useSigner, type SignerState } from "../components/account";
-import { Button, Field, Glossary, Notice, Rich, SetupProgress } from "../components/ui";
-import { ApiError, merchantApi, type MerchantApi, type VaultInfo } from "../lib/api";
+import { Button, Field, Glossary, Notice, SetupProgress } from "../components/ui";
+import { ApiError, merchantApi, publicApi, type Network, type VaultInfo } from "../lib/api";
 import { Chain, isAccountOrContract } from "../lib/chain";
-import { useStored } from "../lib/hooks";
+import { usePolling, useStored } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { newTestAddress } from "../lib/signer";
 import { Book } from "./Book";
 
-function ConnectServer({ onConnected }: { onConnected: (key: string) => void }) {
-  const { t } = useI18n();
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await merchantApi(key).invoices();
-      onConnected(key);
-    } catch (reason) {
-      // 409 means the key is good and the server has no vault yet.
-      if (reason instanceof ApiError && reason.status === 409) onConnected(key);
-      else setError(reason instanceof ApiError ? t("key.rejected") : t("app.serverDown"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="page narrow">
-      <SetupProgress current={1} />
-      <h1>{t("key.title")}</h1>
-      <p className="lede">{t("key.body")}</p>
-      <form className="stack" onSubmit={submit}>
-        <p className="where">
-          <Rich text={t("key.where")} />
-        </p>
-        <Field
-          label={t("key.label")}
-          hint={t("key.hint")}
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          error={error}
-          autoFocus
-          required
-        />
-        <Button type="submit" variant="primary" busy={busy}>
-          {t("key.submit")}
-        </Button>
-      </form>
-    </main>
-  );
-}
-
 interface DeployProps {
-  api: MerchantApi;
   chain: Chain;
   signerState: SignerState;
   explorerUrl: string;
-  onRegistered: () => void;
+  /** Called with the access key of the vault that was created or opened. */
+  onOpened: (key: string) => void;
 }
 
-function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: DeployProps) {
+function DeployVault({ chain, signerState, explorerUrl, onOpened }: DeployProps) {
   const { t } = useI18n();
   const { signer } = signerState;
   const [operator, setOperator] = useState("");
@@ -107,8 +57,7 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
       const wasm = new Uint8Array(await (await fetch(vaultWasmUrl)).arrayBuffer());
       const contractId = await chain.deployVault(signer, wasm, operator, treasury);
       setProgress(t("deploy.registering"));
-      await api.registerVault(contractId);
-      onRegistered();
+      onOpened((await publicApi.registerVault(contractId)).api_key);
     } catch (reason) {
       setError(t("deploy.failed", { reason: describeFailure(t, reason) }));
     } finally {
@@ -116,12 +65,12 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
     }
   }
 
-  async function registerExisting(event: FormEvent) {
+  async function openExisting(event: FormEvent) {
     event.preventDefault();
     setError(null);
     try {
-      await api.registerVault(existing.trim());
-      onRegistered();
+      await merchantApi(existing.trim()).vault();
+      onOpened(existing.trim());
     } catch (reason) {
       setError(reason instanceof ApiError ? t("deploy.existingRejected") : t("app.serverDown"));
     }
@@ -132,7 +81,7 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
   const stepState = (done: boolean, open: boolean) => (done ? "done" : open ? "current" : "locked");
   return (
     <main className="page narrow">
-      <SetupProgress current={2} />
+      <SetupProgress current={1} />
       <h1>{t("deploy.title")}</h1>
       <p className="lede">{t("deploy.body")}</p>
 
@@ -185,10 +134,12 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
 
       <details className="disclosure">
         <summary>{t("deploy.existing")}</summary>
-        <form className="stack" onSubmit={registerExisting}>
+        <form className="stack" onSubmit={openExisting}>
           <Field
             label={t("deploy.existingLabel")}
             hint={t("deploy.existingHint")}
+            type="password"
+            autoComplete="off"
             value={existing}
             onChange={(event) => setExisting(event.target.value)}
             spellCheck={false}
@@ -202,28 +153,48 @@ function DeployVault({ api, chain, signerState, explorerUrl, onRegistered }: Dep
   );
 }
 
-function Workspace({ apiKey, vault, refreshVault, forgetKey }: PanelProps & { apiKey: string; forgetKey: () => void }) {
-  const api = useMemo(() => merchantApi(apiKey), [apiKey]);
-  const chain = useMemo(() => new Chain(vault.rpc_url, vault.network_passphrase), [vault.rpc_url, vault.network_passphrase]);
-  const signerState = useSigner(chain, "merchant");
+interface WorkspaceProps {
+  network: Network;
+  chain: Chain;
+  signerState: SignerState;
+  accessKey: string;
+  forgetKey: () => void;
+}
 
-  if (!vault.contract_id) {
-    return (
-      <DeployVault api={api} chain={chain} signerState={signerState} explorerUrl={vault.explorer_url} onRegistered={refreshVault} />
-    );
-  }
+function Workspace({ network, chain, signerState, accessKey, forgetKey }: WorkspaceProps) {
+  const { t } = useI18n();
+  const api = useMemo(() => merchantApi(accessKey), [accessKey]);
+  const status = usePolling(api.vault, 5000);
+  const rejected = status.error instanceof ApiError && status.error.status === 403;
+
+  useEffect(() => {
+    // The server no longer knows this key, so the panel has nothing to open.
+    if (rejected) forgetKey();
+  }, [rejected, forgetKey]);
+
+  if (!status.data) return <p className="page loading">{t("app.loading")}</p>;
+  const vault: VaultInfo = { ...network, ...status.data };
   return (
-    <Book api={api} chain={chain} vault={vault} vaultId={vault.contract_id} signerState={signerState} forgetKey={forgetKey} />
+    <Book
+      api={api}
+      chain={chain}
+      vault={vault}
+      vaultId={vault.contract_id}
+      signerState={signerState}
+      accessKey={accessKey}
+      forgetKey={forgetKey}
+    />
   );
 }
 
-interface PanelProps {
-  vault: VaultInfo;
-  refreshVault: () => void;
-}
+export function Panel({ network }: { network: Network }) {
+  const [accessKey, setAccessKey] = useStored("muxpay.vaultKey");
+  const chain = useMemo(() => new Chain(network.rpc_url, network.network_passphrase), [network.rpc_url, network.network_passphrase]);
+  const signerState = useSigner(chain, "merchant");
+  const forgetKey = useCallback(() => setAccessKey(null), [setAccessKey]);
 
-export function Panel(props: PanelProps) {
-  const [apiKey, setApiKey] = useStored("muxpay.apiKey");
-  if (!apiKey) return <ConnectServer onConnected={setApiKey} />;
-  return <Workspace {...props} apiKey={apiKey} forgetKey={() => setApiKey(null)} />;
+  if (!accessKey) {
+    return <DeployVault chain={chain} signerState={signerState} explorerUrl={network.explorer_url} onOpened={setAccessKey} />;
+  }
+  return <Workspace network={network} chain={chain} signerState={signerState} accessKey={accessKey} forgetKey={forgetKey} />;
 }

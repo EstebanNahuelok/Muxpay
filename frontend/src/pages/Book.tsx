@@ -398,7 +398,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const link = `${window.location.origin}/pay/${invoice.id}`;
+  const link = `${window.location.origin}/pay/${invoice.vault}/${invoice.id}`;
   const refundedSome = toStroops(invoice.refunded) > 0n;
   const helpKey = invoice.status === "partial" && refundedSome ? "statusHelp.partialRefunded" : (`statusHelp.${invoice.status}` as const);
   const help = t(helpKey, {
@@ -464,7 +464,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
           <div>
             <dt>{t("invoices.link")}</dt>
             <dd>
-              <span className="address">
+              <span className="address" data-full="true">
                 <a href={link} target="_blank" rel="noreferrer">
                   {link}
                 </a>
@@ -645,8 +645,8 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
                       <DepositAddress value={invoice.deposit_address} />
                     </td>
                     <td className="actions">
-                      <CopyButton value={`${window.location.origin}/pay/${invoice.id}`} label={t("invoices.copyLink")} />
-                      <a className="icon-button" href={`/pay/${invoice.id}`} target="_blank" rel="noreferrer" title={t("invoices.openLink")}>
+                      <CopyButton value={`${window.location.origin}/pay/${invoice.vault}/${invoice.id}`} label={t("invoices.copyLink")} />
+                      <a className="icon-button" href={`/pay/${invoice.vault}/${invoice.id}`} target="_blank" rel="noreferrer" title={t("invoices.openLink")}>
                         <Icon name="link" />
                         <span className="visually-hidden">{t("invoices.openLink")}</span>
                       </a>
@@ -789,7 +789,7 @@ function Guide({ invoices, swept, onNewInvoice, onHide }: GuideProps) {
     );
   else if (current === "pay" && latest)
     action = (
-      <a className="explorer-link" href={`/pay/${latest.id}`} target="_blank" rel="noreferrer">
+      <a className="explorer-link" href={`/pay/${latest.vault}/${latest.id}`} target="_blank" rel="noreferrer">
         {t("guide.payOpen", { id: latest.id })}
         <Icon name="external" />
       </a>
@@ -833,10 +833,11 @@ interface BookProps {
   vault: VaultInfo;
   vaultId: string;
   signerState: SignerState;
+  accessKey: string;
   forgetKey: () => void;
 }
 
-export function Book({ api, chain, vault, vaultId, signerState, forgetKey }: BookProps) {
+export function Book({ api, chain, vault, vaultId, signerState, accessKey, forgetKey }: BookProps) {
   const { t } = useI18n();
   const roles = usePolling(() => chain.roles(vaultId), 30_000);
   const unmatched = usePolling(api.unmatched, 5000);
@@ -903,9 +904,14 @@ export function Book({ api, chain, vault, vaultId, signerState, forgetKey }: Boo
               {t("book.showGuide")}
             </Button>
           )}
+          <span className="access-key">
+            {t("key.label")}
+            <CopyButton value={accessKey} label={t("key.copy")} />
+          </span>
           <Button variant="quiet" onClick={forgetKey}>
             {t("key.forget")}
           </Button>
+          <p className="page-foot-note">{t("key.note")}</p>
         </footer>
       </main>
     </>

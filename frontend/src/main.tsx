@@ -1,5 +1,6 @@
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "@fontsource-variable/atkinson-hyperlegible-mono";
+import "@fontsource-variable/unbounded";
 import "./styles.css";
 
 import { StrictMode } from "react";

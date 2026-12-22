@@ -222,10 +222,10 @@ export function Glossary() {
   );
 }
 
-/** Where the merchant is in the first-run setup: server, vault, then charging. */
+/** Where the merchant is in the first-run setup: vault, then charging. */
 export function SetupProgress({ current }: { current: 1 | 2 }) {
   const { t } = useI18n();
-  const steps = ["setup.server", "setup.vault", "setup.charge"] as const;
+  const steps = ["setup.vault", "setup.charge"] as const;
   return (
     <ol className="setup-progress" aria-label={t("setup.label")}>
       {steps.map((key, index) => {

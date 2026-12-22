@@ -1,121 +1,76 @@
 /*
- * Muxpay: an arrivals board for payments. A night-blue station sign across the top, signal
- * yellow for "live" and "you are here", status as reversed plates, progress drawn as a transit
- * line. Blue is only for things you can press; red only for money still owed and errors.
- * Atkinson Hyperlegible keeps 0/O and 1/l/I apart, which matters for addresses and hashes.
+ * Muxpay: deep space, violet. One night ground lit by three nebulae (violet, magenta, sky);
+ * panels are dark glass plates on it. Violet-to-magenta is the one thing you can press, sky
+ * blue marks "live" and "you are here", mint is money that arrived, coral is money still owed
+ * and errors. Unbounded speaks the headings; Atkinson Hyperlegible keeps 0/O and 1/l/I apart,
+ * which matters for addresses and hashes.
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Concourse: the ground and the panels on it. */
-  --ground: #e6eaf1;
-  --panel: #ffffff;
-  --panel-sunk: #f3f5f9;
-  --panel-raised: #ffffff;
-  --rule: #d4dbe6;
-  --rule-strong: #a6b1c3;
-  --ink: #0f1b2d;
-  --ink-soft: #3d4a60;
-  --ink-faint: #56647a;
+  /* The night and the plates on it. */
+  --ground: #0b0620;
+  --panel: #170f38;
+  --panel-sunk: #110a2c;
+  --panel-raised: #20164a;
+  --rule: #2e2260;
+  --rule-strong: #4a3a8c;
+  --ink: #f4efff;
+  --ink-soft: #c9bdee;
+  --ink-faint: #a193cf;
 
-  /* The station sign band. */
-  --sign: #0f2547;
-  --sign-deep: #0a1a33;
-  --sign-ink: #f4f1e8;
-  --sign-soft: #b4c1da;
-  --sign-rule: #2a4270;
+  /* The band across the top and the head of the panel. */
+  --sign: #140b33;
+  --sign-deep: #0e0728;
+  --sign-ink: #f4efff;
+  --sign-soft: #c9bdee;
+  --sign-rule: #3a2c78;
 
-  /* Signal yellow: live, current position, the network plate. */
-  --signal: #f2b705;
-  --signal-ink: #221a00;
-  --signal-tint: #fdf3cf;
+  /* Sky: live, current position, the network plate. */
+  --signal: #5fd4ff;
+  --signal-ink: #04202e;
+  --signal-tint: #0e2a45;
 
-  /* Actions. */
-  --action: #1f56d6;
-  --action-strong: #1745b2;
+  /* Actions: violet into magenta. */
+  --action: #8b5cf6;
+  --action-strong: #a47bff;
+  --action-end: #e14bd0;
   --action-ink: #ffffff;
-  --action-tint: #e5ecfd;
-  --link: #1745b2;
+  --action-tint: #2a1a63;
+  --link: #c3adff;
+  --glow: 0 0 0 1px rgb(164 123 255 / 0.35), 0 10px 34px -10px rgb(139 92 246 / 0.75);
 
   /* States. */
-  --paid: #11764a;
-  --paid-ink: #ffffff;
-  --paid-tint: #def2e7;
-  --paid-text: #0b5234;
-  --owed: #c0322b;
-  --owed-ink: #ffffff;
-  --owed-tint: #fcebea;
-  --owed-text: #8e1f19;
-  --wait: #e39200;
-  --wait-ink: #261800;
-  --wait-tint: #fcf0d6;
-  --wait-text: #6b4300;
-  --info-text: #143a94;
-  --pending: #5c6a80;
-  --refunded: #6a4fb3;
+  --paid: #2fd392;
+  --paid-ink: #03261a;
+  --paid-tint: #0d3330;
+  --paid-text: #7df0c0;
+  --owed: #ff5d7a;
+  --owed-ink: #2e0410;
+  --owed-tint: #3d1233;
+  --owed-text: #ffa3b5;
+  --wait: #ffc04d;
+  --wait-ink: #2b1a00;
+  --wait-tint: #3a2a2a;
+  --wait-text: #ffd88a;
+  --info-text: #b9ddff;
+  --pending: #a193cf;
+  --refunded: #b79cff;
 
-  --shadow: 0 1px 2px rgb(15 27 45 / 0.06), 0 10px 28px -18px rgb(15 27 45 / 0.35);
-  --shadow-lift: 0 2px 4px rgb(15 27 45 / 0.08), 0 22px 48px -24px rgb(15 27 45 / 0.45);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -22px rgb(3 0 20 / 0.9);
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 30px 70px -28px rgb(110 60 255 / 0.55);
 
-  --radius: 6px;
-  --radius-panel: 10px;
+  --radius: 10px;
+  --radius-panel: 18px;
+  --display: "Unbounded Variable", "Unbounded", "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --sans: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --mono: "Atkinson Hyperlegible Mono Variable", "Atkinson Hyperlegible Mono", ui-monospace, monospace;
   --text-small: 0.8125rem;
   --text: 0.9375rem;
   --text-large: 1.125rem;
-  --text-title: 1.875rem;
+  --text-title: 1.75rem;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  --ground: #0a0f19;
-  --panel: #121a28;
-  --panel-sunk: #0e1521;
-  --panel-raised: #172133;
-  --rule: #243047;
-  --rule-strong: #3b4a66;
-  --ink: #e9eef6;
-  --ink-soft: #b6c1d3;
-  --ink-faint: #8f9cb2;
-
-  --sign: #0f2547;
-  --sign-deep: #091831;
-  --sign-ink: #f4f1e8;
-  --sign-soft: #a9b8d6;
-  --sign-rule: #29426f;
-
-  --signal: #f5c21b;
-  --signal-ink: #1f1700;
-  --signal-tint: #2e2608;
-
-  --action: #3567e8;
-  --action-strong: #4a7af0;
-  --action-ink: #ffffff;
-  --action-tint: #17264a;
-  --link: #93b2ff;
-
-  --paid: #1f8a59;
-  --paid-ink: #ffffff;
-  --paid-tint: #10291d;
-  --paid-text: #7fdcaa;
-  --owed: #d8433b;
-  --owed-ink: #ffffff;
-  --owed-tint: #331412;
-  --owed-text: #ff9d95;
-  --wait: #eea12a;
-  --wait-ink: #201500;
-  --wait-tint: #2e2208;
-  --wait-text: #f6c46f;
-  --info-text: #a9c2ff;
-  --pending: #8f9cb2;
-  --refunded: #9d85e6;
-
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 30px -18px rgb(0 0 0 / 0.7);
-  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.45), 0 24px 50px -24px rgb(0 0 0 / 0.8);
 }
 
 *,
@@ -1761,5 +1716,612 @@ td.actions .button + .button {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------------------------
+ * Deep space. The rules above lay the interface out; these light it.
+ * ---------------------------------------------------------------------------------- */
+
+/* Three nebulae and a field of stars, fixed behind everything. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background:
+    radial-gradient(60rem 38rem at 8% -8%, rgb(124 77 255 / 0.5), transparent 62%),
+    radial-gradient(46rem 34rem at 104% 6%, rgb(225 75 208 / 0.32), transparent 60%),
+    radial-gradient(52rem 36rem at 62% 112%, rgb(60 170 255 / 0.24), transparent 62%);
+}
+
+body::after {
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 78% 14%, #d9ccff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 34% 68%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 91% 58%, #bfe9ff 50%, transparent 51%),
+    radial-gradient(1px 1px at 56% 36%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 6% 84%, #ffd0f5 50%, transparent 51%),
+    radial-gradient(1px 1px at 67% 88%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 44% 8%, #d9ccff 50%, transparent 51%);
+  background-size: 37rem 31rem;
+}
+
+html {
+  scrollbar-color: var(--rule-strong) var(--ground);
+}
+
+::selection {
+  background: var(--action-end);
+  color: #fff;
+}
+
+:focus-visible {
+  outline-color: var(--signal);
+}
+
+h1,
+h2,
+.wordmark {
+  font-family: var(--display);
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* The top band lets the nebula through. */
+.topbar {
+  background: rgb(14 7 40 / 0.72);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: inset 0 -1px 0 rgb(164 123 255 / 0.22);
+}
+
+.wordmark {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.roundel {
+  background: linear-gradient(135deg, var(--action) 0%, var(--action-end) 100%);
+  color: #fff;
+  box-shadow: 0 0 18px -2px rgb(196 90 255 / 0.9);
+}
+
+.network-tag {
+  border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent);
+  border-radius: 999px;
+  background: var(--signal-tint);
+  color: var(--signal);
+}
+
+.network-note {
+  color: var(--info-text);
+}
+
+.topbar .segmented button[aria-pressed="true"] {
+  background: var(--action);
+  color: #fff;
+}
+
+.topbar-link {
+  color: var(--sign-soft);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topbar-link:hover {
+  color: var(--sign-ink);
+}
+
+/* The head of the panel is open sky, not a band. */
+.board {
+  background: transparent;
+}
+
+/* Plates of dark glass with a lit rim. */
+.section,
+.guide,
+.page-head-account,
+.slip {
+  border-color: rgb(164 123 255 / 0.22);
+  background: linear-gradient(180deg, rgb(32 22 74 / 0.92), rgb(20 12 50 / 0.92));
+}
+
+.button {
+  border-radius: 999px;
+  padding: 0 1.1rem;
+}
+
+.button[data-variant="primary"] {
+  border-color: transparent;
+  background: linear-gradient(100deg, var(--action) 0%, var(--action-end) 100%);
+  box-shadow: var(--glow);
+}
+
+.button[data-variant="primary"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(100deg, var(--action-strong) 0%, #f06ee0 100%);
+  box-shadow: 0 0 0 1px rgb(200 170 255 / 0.5), 0 14px 40px -10px rgb(190 90 255 / 0.9);
+}
+
+.button[data-variant="primary"]:disabled {
+  background: var(--action-tint);
+  color: var(--ink-faint);
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.button[data-size="large"] {
+  min-height: 3rem;
+  padding: 0 1.6rem;
+  font-size: 1rem;
+}
+
+input,
+select {
+  accent-color: var(--action);
+}
+
+.access-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-left: 0.95rem;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.page-foot {
+  align-items: center;
+}
+
+.page-foot-note {
+  flex-basis: 100%;
+  max-width: 70ch;
+  color: var(--ink-faint);
+  font-size: var(--text-small);
+}
+
+/* ------------------------------------------------------------------------------------
+ * Landing
+ * ---------------------------------------------------------------------------------- */
+
+.landing {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 4rem;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 3rem;
+  padding: 4.5rem 0 4rem;
+}
+
+.hero h1 {
+  font-size: clamp(1.9rem, 1rem + 2.6vw, 3.1rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+
+.hero-lede {
+  max-width: 34rem;
+  margin: 1.25rem 0 2rem;
+  color: var(--ink-soft);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.hero-note {
+  margin-top: 1.25rem;
+  color: var(--ink-faint);
+  font-size: var(--text-small);
+}
+
+/* Many addresses, one vault: the picture of the product. */
+.fan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(2.5rem, 9vw, 6rem) auto;
+  align-items: stretch;
+}
+
+.fan-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fan-item {
+  --hue: var(--action-strong);
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--hue) 45%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgb(23 15 56 / 0.9), color-mix(in srgb, var(--hue) 16%, rgb(23 15 56 / 0.9)));
+}
+
+.fan-item:nth-child(1) {
+  --hue: #a47bff;
+}
+.fan-item:nth-child(2) {
+  --hue: #ff7ad9;
+}
+.fan-item:nth-child(3) {
+  --hue: #5fd4ff;
+}
+.fan-item:nth-child(4) {
+  --hue: #7df0c0;
+}
+
+.fan-who {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-weight: 700;
+}
+
+.fan-amount {
+  color: var(--ink-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fan-address {
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.fan-address b {
+  color: var(--hue);
+  font-weight: 700;
+}
+
+.fan-wires {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.fan-wires path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 2 9;
+  vector-effect: non-scaling-stroke;
+  animation: flow 1.6s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+.fan-vault {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  align-self: center;
+  width: clamp(7.5rem, 15vw, 10.5rem);
+  aspect-ratio: 1;
+  border: 1px solid rgb(220 190 255 / 0.5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #c9a8ff 0%, #8b5cf6 34%, #4b1fa8 68%, #1c0d4a 100%);
+  box-shadow:
+    0 0 0 10px rgb(139 92 246 / 0.12),
+    0 0 0 24px rgb(139 92 246 / 0.06),
+    0 24px 70px -10px rgb(160 80 255 / 0.85);
+  color: #fff;
+  text-align: center;
+}
+
+.fan-vault strong {
+  font-family: var(--display);
+  font-size: clamp(0.8rem, 0.6rem + 0.6vw, 1rem);
+  font-weight: 700;
+}
+
+.fan-vault span {
+  color: #ecdfff;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.land-section {
+  padding: 3.5rem 0 0;
+}
+
+.land-section > h2 {
+  max-width: 24ch;
+  font-size: clamp(1.35rem, 1rem + 1.2vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.land-lede {
+  max-width: 62ch;
+  margin: 0.9rem 0 2rem;
+  color: var(--ink-soft);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+/* The same four payments, seen from a wallet and from Muxpay. */
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.compare-side {
+  padding: 1.25rem 1.375rem 1.375rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  background: rgb(17 10 44 / 0.75);
+}
+
+.compare-side[data-side="with"] {
+  border-color: rgb(164 123 255 / 0.5);
+  background: linear-gradient(160deg, rgb(52 30 120 / 0.85), rgb(24 14 60 / 0.9) 60%);
+  box-shadow: var(--shadow-lift);
+}
+
+.compare-side h3 {
+  margin-bottom: 0.2rem;
+  font-family: var(--display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.compare-note {
+  margin-bottom: 1rem;
+  color: var(--ink-faint);
+  font-size: var(--text-small);
+}
+
+.compare-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid rgb(164 123 255 / 0.16);
+}
+
+.compare-rows .mono {
+  color: var(--ink-soft);
+}
+
+.compare-unknown {
+  color: var(--owed-text);
+  font-weight: 700;
+}
+
+.compare-side[data-side="without"] .compare-rows li > span:first-child {
+  color: var(--ink-soft);
+}
+
+/* How it works: a real sequence, so it is numbered. */
+.how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+}
+
+.how li {
+  counter-increment: how;
+  padding-top: 1rem;
+  border-top: 2px solid var(--rule-strong);
+}
+
+.how li::before {
+  content: counter(how);
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.75rem;
+  border-radius: 50%;
+  background: var(--signal-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 60%, transparent);
+  color: var(--signal);
+  font-family: var(--display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.how h3,
+.custody dt {
+  margin-bottom: 0.35rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.how p,
+.custody dd {
+  max-width: 44ch;
+  color: var(--ink-soft);
+}
+
+.custody {
+  display: grid;
+  margin: 0;
+  border: 1px solid rgb(164 123 255 / 0.22);
+  border-radius: var(--radius-panel);
+  background: rgb(17 10 44 / 0.75);
+}
+
+.custody > div {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 0.25rem 2rem;
+  padding: 1.125rem 1.375rem;
+}
+
+.custody > div + div {
+  border-top: 1px solid rgb(164 123 255 / 0.16);
+}
+
+.custody dt {
+  margin: 0;
+}
+
+.custody dd {
+  max-width: 60ch;
+}
+
+.land-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  margin-top: 4rem;
+  padding: 2rem;
+  border: 1px solid rgb(200 150 255 / 0.4);
+  border-radius: 24px;
+  background:
+    radial-gradient(30rem 16rem at 100% 0%, rgb(225 75 208 / 0.35), transparent 70%),
+    linear-gradient(120deg, #2a1670, #1a0e48);
+}
+
+.land-end h2 {
+  max-width: 26ch;
+  font-size: clamp(1.15rem, 1rem + 0.8vw, 1.5rem);
+  font-weight: 700;
+}
+
+.land-foot {
+  max-width: 70ch;
+  margin-top: 2rem;
+  color: var(--ink-faint);
+  font-size: var(--text-small);
+}
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    padding: 2.5rem 0 2rem;
+  }
+
+  .compare,
+  .how {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .custody > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .landing {
+    padding: 0 1rem 3rem;
+  }
+
+  .fan-address .fan-head {
+    display: none;
+  }
+
+  .fan-vault {
+    width: 6.75rem;
+  }
+
+  .land-end {
+    padding: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fan-wires path {
+    animation: none;
+  }
+}
+
+/* The nebulae sit behind the body, so the body itself must not paint over them. */
+body {
+  background: transparent;
+}
+
+.fan {
+  margin: 0;
+}
+
+.fan-who {
+  align-items: baseline;
+}
+
+.fan-wires path {
+  stroke-width: 2.5;
+  stroke-dasharray: 7 9;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+@media (max-width: 520px) {
+  .fan-vault {
+    width: 7.25rem;
+  }
+
+  .fan-vault span {
+    font-size: 0.6875rem;
+  }
+
+  .fan-item {
+    padding: 0.6rem 0.75rem;
   }
 }

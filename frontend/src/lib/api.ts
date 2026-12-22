@@ -8,18 +8,25 @@ export interface Token {
   decimals: number;
 }
 
-export interface VaultInfo {
-  contract_id: string | null;
+/** The chain this server reads and the assets it knows by code. */
+export interface Network {
   network_passphrase: string;
   rpc_url: string;
   explorer_url: string;
   tokens: Token[];
+}
+
+export interface VaultStatus {
+  contract_id: string;
   synced_ledger: number | null;
   synced_at: string | null;
 }
 
+export type VaultInfo = Network & VaultStatus;
+
 export interface PublicInvoice {
   id: number;
+  vault: string;
   deposit_address: string;
   token: string;
   asset: string | null;
@@ -81,19 +88,23 @@ async function request<T>(path: string, init: RequestInit = {}, key?: string): P
   return body as T;
 }
 
+const json = (body: unknown) => JSON.stringify(body);
+
 export const publicApi = {
-  vault: () => request<VaultInfo>("/vault/"),
-  invoice: (id: number) => request<PublicInvoice>(`/pay/${id}/`),
+  network: () => request<Network>("/network/"),
+  invoice: (vault: string, id: number) => request<PublicInvoice>(`/pay/${vault}/${id}/`),
+  /** Starts a book for a deployed vault. The key in the answer opens it and is shown only once. */
+  registerVault: (contractId: string) =>
+    request<VaultStatus & { api_key: string }>("/vaults/", { method: "POST", body: json({ contract_id: contractId }) }),
 };
 
+/** The book of one vault, opened with the key the server gave when the vault was registered. */
 export function merchantApi(key: string) {
-  const json = (body: unknown) => JSON.stringify(body);
   return {
+    vault: () => request<VaultStatus>("/vault/", {}, key),
     invoices: () => request<Invoice[]>("/invoices/", {}, key),
     createInvoice: (input: InvoiceInput) => request<Invoice>("/invoices/", { method: "POST", body: json(input) }, key),
     unmatched: () => request<UnmatchedDeposit[]>("/deposits/unmatched/", {}, key),
-    registerVault: (contractId: string) =>
-      request<VaultInfo>("/vault/", { method: "PUT", body: json({ contract_id: contractId }) }, key),
   };
 }
 

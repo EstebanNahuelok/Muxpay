@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
 import { ApiError, publicApi } from "./lib/api";
-import { usePolling, useStored } from "./lib/hooks";
+import { usePolling } from "./lib/hooks";
 import { useI18n, type Language } from "./lib/i18n";
-import { Icon, Notice, Rich } from "./components/ui";
+import { Notice, Rich } from "./components/ui";
 import { Checkout } from "./pages/Checkout";
+import { Landing } from "./pages/Landing";
 import { Panel } from "./pages/Panel";
 
 const LANGUAGES: { code: Language; name: string }[] = [
@@ -25,39 +25,21 @@ function LanguageSwitch() {
   );
 }
 
-const DARK_QUERY = "(prefers-color-scheme: dark)";
+type Route = { page: "landing" } | { page: "panel" } | { page: "pay"; vaultId: string; invoiceId: number };
 
-/** Light or dark: the system's choice until the user picks one, which is remembered. */
-function ThemeSwitch() {
-  const { t } = useI18n();
-  const [saved, setSaved] = useStored("muxpay.theme");
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
-  const theme = saved === "light" || saved === "dark" ? saved : systemDark ? "dark" : "light";
-
-  useEffect(() => {
-    const query = window.matchMedia(DARK_QUERY);
-    const follow = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    query.addEventListener("change", follow);
-    return () => query.removeEventListener("change", follow);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-
-  const label = t(theme === "dark" ? "app.themeLight" : "app.themeDark");
-  return (
-    <button type="button" className="theme-switch" onClick={() => setSaved(theme === "dark" ? "light" : "dark")} aria-label={label} title={label}>
-      <Icon name={theme === "dark" ? "sun" : "moon"} />
-    </button>
-  );
+function currentRoute(): Route {
+  const path = window.location.pathname;
+  const pay = path.match(/^\/pay\/(C[A-Z2-7]{55})\/(\d+)\/?$/);
+  if (pay) return { page: "pay", vaultId: pay[1], invoiceId: Number(pay[2]) };
+  return /^\/app\/?$/.test(path) ? { page: "panel" } : { page: "landing" };
 }
 
 export function App() {
   const { t } = useI18n();
-  const vault = usePolling(publicApi.vault, 5000);
-  const payMatch = window.location.pathname.match(/^\/pay\/(\d+)\/?$/);
-  const unreachable = vault.error !== null && !(vault.error instanceof ApiError);
+  const route = currentRoute();
+  // Asked on every page, the landing included, so a sleeping server is awake by the time it is needed.
+  const network = usePolling(publicApi.network, 60_000);
+  const unreachable = network.error !== null && !(network.error instanceof ApiError);
 
   return (
     <>
@@ -73,22 +55,29 @@ export function App() {
           <span className="network-note"> · {t("app.testnetNote")}</span>
         </span>
         <div className="topbar-end" />
+        {route.page === "landing" && (
+          <a className="topbar-link" href="/app">
+            {t("land.panel")}
+          </a>
+        )}
         <LanguageSwitch />
-        <ThemeSwitch />
       </header>
-      {unreachable && (
+      {route.page === "landing" ? (
+        <Landing hasVault={localStorage.getItem("muxpay.vaultKey") !== null} />
+      ) : !network.data ? (
         <div className="page">
-          <Notice tone="error">
-            <Rich text={t("app.serverDown")} />
-          </Notice>
+          {unreachable ? (
+            <Notice tone="error">
+              <Rich text={t("app.serverDown")} />
+            </Notice>
+          ) : (
+            <p className="loading">{t("app.waking")}</p>
+          )}
         </div>
-      )}
-      {!vault.data ? (
-        !unreachable && <p className="page loading">{t("app.loading")}</p>
-      ) : payMatch ? (
-        <Checkout invoiceId={Number(payMatch[1])} vault={vault.data} />
+      ) : route.page === "pay" ? (
+        <Checkout vaultId={route.vaultId} invoiceId={route.invoiceId} network={network.data} />
       ) : (
-        <Panel vault={vault.data} refreshVault={vault.refresh} />
+        <Panel network={network.data} />
       )}
     </>
   );

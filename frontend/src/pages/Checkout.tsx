@@ -2,7 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useMemo, useState } from "react";
 import { describeFailure } from "../components/account";
 import { Address, Amount, Button, DepositAddress, Notice, StatusBadge } from "../components/ui";
-import { ApiError, publicApi, type PublicInvoice, type VaultInfo } from "../lib/api";
+import { ApiError, publicApi, type Network, type PublicInvoice } from "../lib/api";
 import { formatAmount, fromStroops, toStroops } from "../lib/amounts";
 import { Chain, type Signer } from "../lib/chain";
 import { usePolling } from "../lib/hooks";
@@ -11,10 +11,10 @@ import { connectWallet, testAccount } from "../lib/signer";
 
 const OPEN = new Set<PublicInvoice["status"]>(["pending", "partial"]);
 
-export function Checkout({ invoiceId, vault }: { invoiceId: number; vault: VaultInfo }) {
+export function Checkout({ vaultId, invoiceId, network }: { vaultId: string; invoiceId: number; network: Network }) {
   const { t, locale } = useI18n();
-  const chain = useMemo(() => new Chain(vault.rpc_url, vault.network_passphrase), [vault.rpc_url, vault.network_passphrase]);
-  const polled = usePolling(() => publicApi.invoice(invoiceId), 3000);
+  const chain = useMemo(() => new Chain(network.rpc_url, network.network_passphrase), [network.rpc_url, network.network_passphrase]);
+  const polled = usePolling(() => publicApi.invoice(vaultId, invoiceId), 3000);
   const [paying, setPaying] = useState(false);
   const [sentTx, setSentTx] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export function Checkout({ invoiceId, vault }: { invoiceId: number; vault: Vault
         {invoice.status === "expired" && <Notice tone="warn">{t("pay.expired")}</Notice>}
         {!open && sentTx && (
           <p className="slip-sent">
-            {t("invoices.transaction")} <Address value={sentTx} href={`${vault.explorer_url}/tx/${sentTx}`} />
+            {t("invoices.transaction")} <Address value={sentTx} href={`${network.explorer_url}/tx/${sentTx}`} />
           </p>
         )}
 
@@ -103,11 +103,11 @@ export function Checkout({ invoiceId, vault }: { invoiceId: number; vault: Vault
 
             {sentTx ? (
               <p className="slip-sent">
-                {t("invoices.transaction")} <Address value={sentTx} href={`${vault.explorer_url}/tx/${sentTx}`} />
+                {t("invoices.transaction")} <Address value={sentTx} href={`${network.explorer_url}/tx/${sentTx}`} />
               </p>
             ) : (
               <div className="slip-actions">
-                <Button variant="primary" busy={paying} onClick={() => pay(() => connectWallet(vault.network_passphrase))}>
+                <Button variant="primary" busy={paying} onClick={() => pay(() => connectWallet(network.network_passphrase))}>
                   {paying ? t("pay.paying") : t("pay.wallet")}
                 </Button>
                 <Button busy={paying} onClick={payWithTestAccount}>
