@@ -46,7 +46,14 @@ INSTALLED_APPS = [
     "rest_framework",
     "billing",
 ]
-MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware", "django.middleware.common.CommonMiddleware"]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+# Sent only over HTTPS, so a local run over plain HTTP is unaffected.
+SECURE_HSTS_SECONDS = 0 if DEBUG else 30 * 24 * 3600
 
 # The built web app (`npm run build`). When it exists, this server also serves it, so a
 # deployment is one process; in development Vite serves it instead.

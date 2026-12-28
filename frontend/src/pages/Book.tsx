@@ -4,6 +4,8 @@ import { Address, Amount, Button, CopyButton, DepositAddress, Field, Glossary, I
 import type { Invoice, InvoiceStatus, MerchantApi, Token, UnmatchedDeposit, VaultInfo } from "../lib/api";
 import { formatAmount, fromStroops, isAmount, toStroops, typedAmount } from "../lib/amounts";
 import { isAccountOrContract, type Chain, type Signer, type VaultRoles } from "../lib/chain";
+import { createdOn, filterInvoices } from "../lib/invoices";
+import { payPath } from "../lib/routes";
 import { usePolling, useStored } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { SignerControl, describeFailure, type SignerState } from "../components/account";
@@ -399,7 +401,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const link = `${window.location.origin}/pay/${invoice.vault}/${invoice.id}`;
+  const link = `${window.location.origin}${payPath(invoice.vault, invoice.id)}`;
   const refundedSome = toStroops(invoice.refunded) > 0n;
   const helpKey = invoice.status === "partial" && refundedSome ? "statusHelp.partialRefunded" : (`statusHelp.${invoice.status}` as const);
   const help = t(helpKey, {
@@ -575,19 +577,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   const all = invoices ?? [];
-  const words = search.trim().toLowerCase();
-  const createdOn = (invoice: Invoice) => new Date(invoice.created_at).toLocaleDateString(locale);
-  const matching = all.filter((invoice) => {
-    // The day in the merchant's time zone, as YYYY-MM-DD, which is what date fields hold.
-    const day = new Date(invoice.created_at).toLocaleDateString("en-CA");
-    const text = `${invoice.id} ${invoice.description} ${invoice.deposit_address} ${invoice.amount} ${createdOn(invoice)}`;
-    return (
-      (filter === "all" || invoice.status === filter) &&
-      (from === "" || day >= from) &&
-      (to === "" || day <= to) &&
-      (words === "" || text.toLowerCase().includes(words))
-    );
-  });
+  const matching = filterInvoices(all, { status: filter, words: search, from, to }, locale);
   const narrow = (set: (value: string) => void) => (value: string) => {
     set(value);
     setLimit(PAGE_SIZE);
@@ -652,7 +642,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
                         {invoice.id}
                       </button>
                     </th>
-                    <td className="date">{createdOn(invoice)}</td>
+                    <td className="date">{createdOn(invoice, locale)}</td>
                     <td className="description">{invoice.description || <span className="muted">{t("invoices.noDescription")}</span>}</td>
                     <td className="numeric">
                       <Amount value={invoice.amount} asset={invoice.asset} />
@@ -670,8 +660,8 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
                       <DepositAddress value={invoice.deposit_address} />
                     </td>
                     <td className="actions">
-                      <CopyButton value={`${window.location.origin}/pay/${invoice.vault}/${invoice.id}`} label={t("invoices.copyLink")} />
-                      <a className="icon-button" href={`/pay/${invoice.vault}/${invoice.id}`} target="_blank" rel="noreferrer" title={t("invoices.openLink")}>
+                      <CopyButton value={`${window.location.origin}${payPath(invoice.vault, invoice.id)}`} label={t("invoices.copyLink")} />
+                      <a className="icon-button" href={payPath(invoice.vault, invoice.id)} target="_blank" rel="noreferrer" title={t("invoices.openLink")}>
                         <Icon name="link" />
                         <span className="visually-hidden">{t("invoices.openLink")}</span>
                       </a>
@@ -832,7 +822,7 @@ function Guide({ invoices, swept, onNewInvoice, onHide }: GuideProps) {
     );
   else if (current === "pay" && latest)
     action = (
-      <a className="explorer-link" href={`/pay/${latest.vault}/${latest.id}`} target="_blank" rel="noreferrer">
+      <a className="explorer-link" href={payPath(latest.vault, latest.id)} target="_blank" rel="noreferrer">
         {t("guide.payOpen", { id: latest.id })}
         <Icon name="external" />
       </a>

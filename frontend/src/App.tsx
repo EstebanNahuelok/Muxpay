@@ -1,6 +1,7 @@
 import { ApiError, publicApi } from "./lib/api";
 import { usePolling } from "./lib/hooks";
 import { useI18n, type Language } from "./lib/i18n";
+import { parseRoute } from "./lib/routes";
 import { Notice, Rich } from "./components/ui";
 import { Checkout } from "./pages/Checkout";
 import { Landing } from "./pages/Landing";
@@ -25,18 +26,9 @@ function LanguageSwitch() {
   );
 }
 
-type Route = { page: "landing" } | { page: "panel" } | { page: "pay"; vaultId: string; invoiceId: number };
-
-function currentRoute(): Route {
-  const path = window.location.pathname;
-  const pay = path.match(/^\/pay\/(C[A-Z2-7]{55})\/(\d+)\/?$/);
-  if (pay) return { page: "pay", vaultId: pay[1], invoiceId: Number(pay[2]) };
-  return /^\/app\/?$/.test(path) ? { page: "panel" } : { page: "landing" };
-}
-
 export function App() {
   const { t } = useI18n();
-  const route = currentRoute();
+  const route = parseRoute(window.location.pathname);
   // Asked on every page, the landing included, so a sleeping server is awake by the time it is needed.
   const network = usePolling(publicApi.network, 60_000);
   const unreachable = network.error !== null && !(network.error instanceof ApiError);

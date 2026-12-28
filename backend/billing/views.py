@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -14,6 +14,7 @@ from .chain import is_vault, testnet
 from .models import Invoice, Vault
 from .presenters import DECIMALS, invoice_json, public_invoice_json, to_stroops, unmatched_json
 from .serializers import InvoiceInput, VaultInput
+from .throttles import RegisterThrottle
 
 
 def vault_json(row: Vault) -> dict:
@@ -43,6 +44,7 @@ def network(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([RegisterThrottle])
 def register_vault(request):
     """Starts a book for a vault and returns the key that opens it. The key is shown once."""
     data = VaultInput(data=request.data)

@@ -16,7 +16,7 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 - `frontend/` — React + Vite + TypeScript: `src/lib/chain.ts` (all chain calls), `signer.ts`
   (Varial wallet or a browser test account), `api.ts`, `i18n.tsx` (English and Spanish),
   `pages/Landing.tsx` (`/`), `pages/Panel.tsx` (`/app`: setup), `pages/Book.tsx` (vault,
-  invoices), `pages/Checkout.tsx` (`/pay/<vault>/<id>`). Routing is `currentRoute` in `App.tsx`
+  invoices), `pages/Checkout.tsx` (`/pay/<vault>/<id>`). Routing is `parseRoute` in `lib/routes.ts`; the invoice list filter is `lib/invoices.ts`
 - `run.py` — starts the API, the watcher and the web app together
 - `Dockerfile`, `start.sh`, `render.yaml` — one container for Render: the built web app served
   by Django (WhiteNoise, `server/urls.py` falls back to `index.html`), gunicorn, and the watcher
@@ -124,6 +124,10 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
   minutes (`Vault.touch`), and every 30 minutes otherwise.
 - Changing a model means regenerating the single migration only while nothing is deployed;
   after a deploy, add migrations.
+- `parse_event` trusts nothing about an event's shape: any contract can emit a `transfer`
+  to a vault. Malformed events return None; a real deposit with a non-u64 id is kept without
+  id. The watcher also catches any error per vault, so one vault cannot stall the rest.
+- `POST /api/vaults/` is throttled per client (`billing/throttles.py`, 30 an hour).
 - Tests use `server.test_settings` and fake the chain client (`FakeNet`); patch `testnet`
   in the module that calls it (`billing.views`, `billing.management.commands.watch`).
 

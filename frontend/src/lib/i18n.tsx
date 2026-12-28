@@ -669,7 +669,7 @@ const es: Record<Key, string> = {
 };
 
 export type Language = "en" | "es";
-const dictionaries: Record<Language, Record<Key, string>> = { en, es };
+export const dictionaries: Record<Language, Record<Key, string>> = { en, es };
 const STORAGE_KEY = "muxpay.language";
 
 export type Translate = (key: Key, values?: Record<string, string | number>) => string;

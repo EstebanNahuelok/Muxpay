@@ -128,10 +128,10 @@ Panel and checkout (React)        Operator or owner signs in their own wallet
 | Part | State |
 | --- | --- |
 | Vault contract (`contracts/vault`) | Done. 14 unit tests. Unaudited, testnet only. |
-| Reconciliation library (`muxpay/`) | Done. 42 unit tests. |
+| Reconciliation library (`muxpay/`) | Done. 62 unit tests. |
 | Terminal demo (`python -m muxpay.demo`) | Done. Last run on testnet: December 28, 2026. |
-| API, event watcher and webhooks (`backend/`) | Done. 63 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
-| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search, a date range and paging. |
+| API, event watcher and webhooks (`backend/`) | Done. 73 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
+| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search, a date range and paging. 66 unit tests cover amounts, the list filter, routing and the two translations. |
 | Signing with the Varial wallet | Tried by hand on the hosted instance on December 28, 2026: connecting, creating a vault, paying an invoice ([transaction](https://stellar.expert/explorer/testnet/tx/09897b25d9f71ea114de12cc5ac4d339f2ef567e26ab72b4337327a42f92604d)) and sending funds to the treasury. Refunding with Varial was not tried. |
 
 Known limits:
@@ -144,6 +144,31 @@ Known limits:
 - If the watcher is off for longer than the RPC keeps events (about a week), deposits in the
   gap are missed, and it says so.
 - Only XLM has been exercised on testnet, although the code takes any SEP-41 token.
+
+## How it is tested
+
+215 automated tests, none of which needs the network:
+
+| Suite | Tests | What it proves |
+| --- | --- | --- |
+| Contract (`cargo test`) | 14 | Each role can do only what it should. Every test signs as one account, so it shows who was allowed, not just that the call worked. |
+| Library (`pytest tests/`) | 62 | Addresses, event parsing and the matching of payments to invoices. |
+| Server (`pytest tests/backend/`) | 73 | The API, one vault never seeing another's book, the watcher resuming after failures, webhooks, rate limits. |
+| Web app (`npm test`) | 66 | Amount arithmetic without rounding, the invoice filter, routing, and that both languages have the same texts. |
+
+Two scripts check the real thing on testnet and exit non-zero on any mismatch:
+`python -m muxpay.demo` (contract and library) and `python -m muxpay.api_demo` (server and
+watcher; `--url` points it at any instance, including the hosted one). Both passed on
+December 28, 2026, the second one against the hosted instance.
+
+The panel and the checkout were driven by hand in a browser on testnet: creating a vault,
+invoicing, paying, sending to the treasury, changing the treasury, setting a refund limit,
+refunding within it and being refused above it.
+
+Hostile input the tests cover: any contract can emit an event that looks like a payment to
+your vault. A payment in a token the invoice did not ask for is listed apart and never marks
+an invoice paid; an event with a malformed payload is set aside instead of stopping the
+watcher; and registering vaults is rate limited per client.
 
 ## API
 

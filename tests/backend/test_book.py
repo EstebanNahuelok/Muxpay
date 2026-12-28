@@ -95,3 +95,14 @@ def test_interrupted_sync_keeps_the_pages_it_finished(vault):
     vault.refresh_from_db()
     assert vault.cursor == "cursor-1"
     assert Deposit.objects.count() == 1
+
+
+def test_a_malformed_event_does_not_hide_the_good_ones_around_it(vault):
+    from factories import event
+    from stellar_sdk import scval
+
+    topics = [scval.to_symbol("transfer"), scval.to_address(PAYER), scval.to_address(vault.contract_id)]
+    junk = event(OTHER_CONTRACT, topics, scval.to_string("lots"), event_id="e2")
+    events = [transfer(500, muxed_id=7, event_id="e1"), junk, transfer(40, muxed_id=8, event_id="e3")]
+    assert ingest(events, vault) == 2
+    assert sorted(Deposit.objects.values_list("amount", flat=True)) == [40, 500]

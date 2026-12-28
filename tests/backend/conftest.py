@@ -1,4 +1,5 @@
 import pytest
+from django.core.cache import cache
 from factories import OTHER_CONTRACT, PAYER, VAULT, XLM
 from rest_framework.test import APIClient
 
@@ -69,3 +70,9 @@ def make_deposit(vault):
         )
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """Rate limits are counted in the cache; no test inherits another's count."""
+    cache.clear()

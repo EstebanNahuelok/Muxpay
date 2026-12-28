@@ -46,6 +46,9 @@ class Command(BaseCommand):
                     self.cycle(net, vault)
                 except (requests.RequestException, SorobanRpcErrorResponse) as e:
                     self.stderr.write(f"{vault.contract_id}: sync failed, will retry: {e}")
+                except Exception as e:  # noqa: BLE001
+                    # Whatever went wrong with this vault must not stop the others being read.
+                    self.stderr.write(f"{vault.contract_id}: sync failed, will retry: {type(e).__name__}: {e}")
             if once:
                 return
             try:

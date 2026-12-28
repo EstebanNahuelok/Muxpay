@@ -106,3 +106,10 @@ def test_idle_vaults_are_read_less_often(vault, other_vault):
 
     Vault.objects.update(seen_at=None, synced_at=now - watch.IDLE_EVERY - timedelta(seconds=1))
     assert set(watch.due_vaults(everything=False)) == {vault, other_vault}
+
+
+def test_an_unexpected_error_in_one_vault_does_not_stop_the_watcher(monkeypatch, vault, other_vault):
+    net = FakeNet(RuntimeError("something nobody planned for"), page([transfer(to=other_vault.contract_id)]))
+    out, err = run_once(monkeypatch, net)
+    assert f"{vault.contract_id}: sync failed" in err
+    assert f"{other_vault.contract_id}: 1 new events" in out
