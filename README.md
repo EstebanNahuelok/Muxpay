@@ -82,6 +82,14 @@ With the first two running, `.venv/Scripts/python -m muxpay.api_demo` checks the
 to end: it deploys and registers a vault, creates three invoices through the API, pays them
 on testnet and waits until the watcher has marked each one.
 
+### Hosting it
+
+`render.yaml` deploys the whole thing to Render's free plan as one Docker web service (web
+app, API and watcher) plus a Postgres database: New > Blueprint, pick the repository, Apply.
+The container was not built locally (no Docker daemon on the development machine); the same
+settings were checked by serving the built web app from Django. On the free plan the service
+sleeps after 15 idle minutes and takes about a minute to wake.
+
 ## How it works
 
 1. A merchant deploys a vault with three roles: owner (the key kept safe), operator (the
@@ -128,7 +136,6 @@ Known limits:
 - If the watcher is off for longer than the RPC keeps events (about a week), deposits in the
   gap are missed, and it says so.
 - Only XLM has been exercised on testnet, although the code takes any SEP-41 token.
-- No hosted instance: run it locally as above.
 
 ## API
 

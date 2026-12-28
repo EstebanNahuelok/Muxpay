@@ -18,6 +18,9 @@ Judges clone and run the repo, so every claim in the README must be reproducible
   `pages/Landing.tsx` (`/`), `pages/Panel.tsx` (`/app`: setup), `pages/Book.tsx` (vault,
   invoices), `pages/Checkout.tsx` (`/pay/<vault>/<id>`). Routing is `currentRoute` in `App.tsx`
 - `run.py` — starts the API, the watcher and the web app together
+- `Dockerfile`, `start.sh`, `render.yaml` — one container for Render: the built web app served
+  by Django (WhiteNoise, `server/urls.py` falls back to `index.html`), gunicorn, and the watcher
+  in the background. `DATABASE_URL` selects Postgres; without it the server uses SQLite
 - `.github/workflows/ci.yml` — the checks below, on every push
 - `PRODUCT.md` — who the product is for and its constraints; `DESIGN.md` — the visual system.
   Read both before UI work
