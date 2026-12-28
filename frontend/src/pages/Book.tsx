@@ -10,6 +10,7 @@ import { SignerControl, describeFailure, type SignerState } from "../components/
 
 const STATUSES: InvoiceStatus[] = ["pending", "partial", "paid", "overpaid", "refunded", "expired"];
 const WATCHER_STALE_MS = 30_000;
+const PAGE_SIZE = 20;
 
 interface Outcome {
   tone: "success" | "error";
@@ -568,8 +569,18 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
   const [open, setOpen] = useState<number | null>(null);
   const changed = useStatusChanges(invoices);
 
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
   const all = invoices ?? [];
-  const shown = filter === "all" ? all : all.filter((invoice) => invoice.status === filter);
+  const words = search.trim().toLowerCase();
+  const matching = all.filter(
+    (invoice) =>
+      (filter === "all" || invoice.status === filter) &&
+      (words === "" ||
+        `${invoice.id} ${invoice.description} ${invoice.deposit_address} ${invoice.amount}`.toLowerCase().includes(words)),
+  );
+  const shown = matching.slice(0, limit);
   const count = (status: InvoiceStatus) => all.filter((invoice) => invoice.status === status).length;
   const tabs: (InvoiceStatus | "all")[] = ["all", ...STATUSES.filter((status) => count(status) > 0)];
 
@@ -710,7 +721,26 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
           }}
         />
       )}
+      {all.length > 5 && (
+        <div className="list-search">
+          <Field
+            label={t("invoices.search")}
+            type="search"
+            placeholder={t("invoices.searchHint")}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setLimit(PAGE_SIZE);
+            }}
+          />
+        </div>
+      )}
       {body}
+      {matching.length > shown.length && (
+        <div className="list-more">
+          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t("invoices.more", { count: matching.length - shown.length })}</Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -857,6 +887,10 @@ export function Book({ api, chain, vault, vaultId, signerState, accessKey, forge
             <h1>{t("book.title")}</h1>
             <p className="lede">{t("book.body")}</p>
             {!stale && <p className="meta sync">{t("vault.synced", { ledger: vault.synced_ledger ?? "" })}</p>}
+            <nav className="jump" aria-label={t("book.jump")}>
+              <a href="#invoices-title">{t("invoices.title")}</a>
+              <a href="#vault-title">{t("vault.title")}</a>
+            </nav>
           </div>
           <div className="page-head-account">
             <SignerControl state={signerState} explorerUrl={vault.explorer_url} />

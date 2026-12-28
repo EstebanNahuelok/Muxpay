@@ -2325,3 +2325,48 @@ body {
     padding: 0.6rem 0.75rem;
   }
 }
+
+/* Waiting for money is amber, outlined; money that came short is amber, filled. */
+.status[data-status="pending"] {
+  border-color: var(--wait);
+  background: var(--wait-tint);
+  color: var(--wait-text);
+}
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.jump a {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.jump a:hover {
+  border-color: var(--action-strong);
+}
+
+/* Headings reached by a jump link stop below the sticky top band. */
+h2[id] {
+  scroll-margin-top: 5rem;
+}
+
+.list-search {
+  max-width: 26rem;
+  margin-bottom: 1rem;
+}
+
+.list-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}

@@ -19,6 +19,14 @@ call cannot carry a memo, so until Protocol 30 they needed one contract per cust
 relayer in front to tell deposits apart. With a `W...` address the id travels inside the
 address, so the payer has nothing to forget.
 
+## Try it online
+
+https://muxpay-taog.onrender.com
+
+Choose "Try the demo" and follow the steps under "The web app" below; no wallet or sign-up is
+needed. It runs on Render's free plan, so if it has been idle the first load can take about a
+minute. If it is down, run it locally:
+
 ## How to run
 
 There are two ways. Both use Stellar testnet with accounts created on the spot and funded by
@@ -86,9 +94,9 @@ on testnet and waits until the watcher has marked each one.
 
 `render.yaml` deploys the whole thing to Render's free plan as one Docker web service (web
 app, API and watcher) plus a Postgres database: New > Blueprint, pick the repository, Apply.
-The container was not built locally (no Docker daemon on the development machine); the same
-settings were checked by serving the built web app from Django. On the free plan the service
-sleeps after 15 idle minutes and takes about a minute to wake.
+This is how the instance above runs. On the free plan the service sleeps after 15 idle
+minutes and takes about a minute to wake, and the free database expires 30 days after it is
+created.
 
 ## How it works
 
@@ -123,8 +131,8 @@ Panel and checkout (React)        Operator or owner signs in their own wallet
 | Reconciliation library (`muxpay/`) | Done. 42 unit tests. |
 | Terminal demo (`python -m muxpay.demo`) | Done. Last run on testnet: December 28, 2026. |
 | API, event watcher and webhooks (`backend/`) | Done. 63 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
-| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. |
-| Signing with the Varial wallet | Implemented, not tested: it needs the browser extension. |
+| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search and paging. |
+| Signing with the Varial wallet | Tried by hand on the hosted instance on December 28, 2026: connecting, creating a vault and sending funds to the treasury. Paying an invoice and refunding with Varial were not tried. |
 
 Known limits:
 
@@ -185,8 +193,6 @@ The contract needs Rust (stable) and Stellar CLI 30.0.1 or later.
 cargo test
 stellar contract build
 ```
-
-The same checks run in GitHub Actions on every push (`.github/workflows/ci.yml`).
 
 ## Testnet evidence
 

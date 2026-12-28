@@ -21,7 +21,6 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 - `Dockerfile`, `start.sh`, `render.yaml` — one container for Render: the built web app served
   by Django (WhiteNoise, `server/urls.py` falls back to `index.html`), gunicorn, and the watcher
   in the background. `DATABASE_URL` selects Postgres; without it the server uses SQLite
-- `.github/workflows/ci.yml` — the checks below, on every push
 - `PRODUCT.md` — who the product is for and its constraints; `DESIGN.md` — the visual system.
   Read both before UI work
 
