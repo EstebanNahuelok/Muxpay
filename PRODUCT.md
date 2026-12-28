@@ -46,19 +46,23 @@ holds keys: sweeps can only go to the treasury, and refunds are capped per day b
 - A vault has three roles: owner, operator, treasury.
 - Invoice states: pending, partial, paid, overpaid, refunded, expired. Deposits can also be
   unmatched: no id, unknown id, wrong asset.
-- Built for the Stellar Hacks: Full Orbit hackathon. Judges clone the repository and run it.
+- Built for the Stellar Hacks: Full Orbit hackathon. Judges clone the repository and run
+  it, so the first visit must explain the product and reach a paid invoice without a wallet.
 
 ## Capabilities and Constraints
 
-- One merchant and one vault per server.
+- One server holds many vaults. Each vault has its own book, opened by an access key the
+  server returns once when the vault is registered.
 - The backend API is the source of invoice state; the frontend reads the chain only for
   vault balances and configuration, and to submit signed transactions.
-- The panel needs the merchant's API key; the checkout page is public.
+- The panel needs the vault's access key, which it keeps in the browser; the landing and
+  the checkout page are public.
 - The contract is unaudited and testnet only.
 
 ## Brand Commitments
 
-Working title "Muxpay". No logo or brand assets exist yet.
+The name is "Muxpay". The owner chose the look: a dark violet space with vivid gradients
+(see DESIGN.md). No logo exists beyond the "M" roundel.
 
 ## Evidence on Hand
 

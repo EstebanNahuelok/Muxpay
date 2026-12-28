@@ -15,8 +15,12 @@ Judges clone and run the repo, so every claim in the README must be reproducible
 - `contracts/wasm/` — prebuilt wasm, so the demo needs no Rust toolchain; rebuild and copy after contract changes
 - `frontend/` — React + Vite + TypeScript: `src/lib/chain.ts` (all chain calls), `signer.ts`
   (Varial wallet or a browser test account), `api.ts`, `i18n.tsx` (English and Spanish),
-  `pages/Panel.tsx` (setup), `pages/Book.tsx` (vault, invoices), `pages/Checkout.tsx`
-- `PRODUCT.md` — who the product is for and its constraints; read before UI work
+  `pages/Landing.tsx` (`/`), `pages/Panel.tsx` (`/app`: setup), `pages/Book.tsx` (vault,
+  invoices), `pages/Checkout.tsx` (`/pay/<vault>/<id>`). Routing is `currentRoute` in `App.tsx`
+- `run.py` — starts the API, the watcher and the web app together
+- `.github/workflows/ci.yml` — the checks below, on every push
+- `PRODUCT.md` — who the product is for and its constraints; `DESIGN.md` — the visual system.
+  Read both before UI work
 
 ## Versions
 
@@ -36,6 +40,8 @@ Both testnet and mainnet run Protocol 30.
 .venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .
 .venv/Scripts/python -m muxpay.demo      # end to end on testnet, about 90 seconds
 ```
+
+Everything for the web app at once: `.venv/Scripts/python run.py`, then http://localhost:5173.
 
 Backend (needs `backend/.env`, copied from `backend/.env.example`):
 
@@ -75,7 +81,8 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
   `export PATH="$USERPROFILE/.cargo/bin:/c/Program Files (x86)/Stellar CLI:$PATH"`
 - Testnet identities (stored by the CLI outside the repo): `muxpay-dev` (owner),
   `muxpay-operator`, `muxpay-treasury`.
-- Current testnet vault: `CDKOD7DVXJ4FECCFR23FZ3Q4XDMFEFQU3Y5FL4HSYS7P3SZNOI5ABU6Z`.
+- The Cargo workspace lists `contracts/vault` only: `contracts/wasm` holds the prebuilt
+  binary and is not a crate.
 
 ## Muxed contract addresses (CAP-84)
 
@@ -106,6 +113,15 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
 - Invoice status is computed on read by `muxpay.reconcile`, never stored. Only
   `notified_status` is stored, to send each webhook once.
 - The server holds no keys. Anything that moves funds is signed by the merchant's wallet.
+- One server holds many vaults. `POST /api/vaults/` registers a deployed vault and returns
+  its access key once; only its SHA-256 is stored (`Vault.key_hash`). `HasVaultKey` resolves
+  the `X-Api-Key` header to `request.vault`, and every query goes through that vault.
+- Invoices are numbered per vault (`Invoice.number`, from `Vault.next_invoice`); the number
+  is the muxed id. Never use `Invoice.pk` as the id.
+- The watcher reads a vault on every cycle while someone looked at it in the last five
+  minutes (`Vault.touch`), and every 30 minutes otherwise.
+- Changing a model means regenerating the single migration only while nothing is deployed;
+  after a deploy, add migrations.
 - Tests use `server.test_settings` and fake the chain client (`FakeNet`); patch `testnet`
   in the module that calls it (`billing.views`, `billing.management.commands.watch`).
 
@@ -120,12 +136,12 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
   secret in `localStorage` and are for testnet only.
 - Buttons for sweep, refund and limit are enabled only when the connected account holds
   the role the contract will ask for.
-- Design tokens live at the top of `src/styles.css`, light values in `:root` and dark values
-  in `:root[data-theme="dark"]`; every color goes through a token so both themes stay in step.
-  The theme follows the system until the user picks one (`muxpay.theme` in `localStorage`;
-  `index.html` sets it before the first paint). Blue only for things you can press, signal
-  yellow only for "live" and the current step, red only for amounts still owed and errors.
-  No modals: forms open inline. DESIGN.md records the visual system.
+- Design tokens live at the top of `src/styles.css`. One dark theme ("deep space, violet");
+  `index.html` fixes `data-theme="dark"`. The violet-to-magenta gradient only on things you
+  can press, sky only for "live" and the current step, coral only for amounts still owed and
+  errors. No modals: forms open inline. DESIGN.md records the visual system.
+- The panel keeps the vault's access key in `localStorage` (`muxpay.vaultKey`); a 403 from
+  `/api/vault/` forgets it.
 - Absolutely positioned children (such as `.visually-hidden`) need a positioned ancestor
   inside scroll containers, or they widen the page.
 - Verify UI changes in a real browser against testnet: run the server, the watcher and
