@@ -2,7 +2,7 @@ import { Address as StellarAddress } from "@stellar/stellar-sdk";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Address, Amount, Button, CopyButton, DepositAddress, Field, Glossary, Icon, Notice, Rich, Select, StatusBadge } from "../components/ui";
 import type { Invoice, InvoiceStatus, MerchantApi, Token, UnmatchedDeposit, VaultInfo } from "../lib/api";
-import { formatAmount, fromStroops, isAmount, toStroops } from "../lib/amounts";
+import { formatAmount, fromStroops, isAmount, toStroops, typedAmount } from "../lib/amounts";
 import { isAccountOrContract, type Chain, type Signer, type VaultRoles } from "../lib/chain";
 import { usePolling, useStored } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
@@ -303,7 +303,7 @@ function VaultSection({ chain, vault, vaultId, roles, onRolesChanged, signer, on
             }
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => setAmount(typedAmount(event.target.value, amount))}
             error={fieldError}
             autoFocus
           />
@@ -351,7 +351,7 @@ function NewInvoiceForm({ api, tokens, onCreated, onCancel }: { api: MerchantApi
 
   return (
     <form className="inline-form" onSubmit={submit}>
-      <Field label={t("new.amount")} hint={t("new.amountHint")} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} error={error} autoFocus required />
+      <Field label={t("new.amount")} hint={t("new.amountHint")} inputMode="decimal" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} error={error} autoFocus required />
       <Select label={t("new.asset")} hint={t("new.assetHint")} value={asset} onChange={setAsset} options={tokens.map((token) => ({ value: token.code, label: token.code }))} />
       <Field label={t("new.description")} hint={t("new.descriptionHint")} maxLength={200} value={description} onChange={(event) => setDescription(event.target.value)} />
       <Select
@@ -507,7 +507,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
             label={`${t("refund.amount")} (${asset})`}
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => setAmount(typedAmount(event.target.value, amount))}
             disabled={!isOperator || busy}
           />
           <Field
@@ -564,22 +564,34 @@ interface InvoicesProps {
 }
 
 function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoices, refresh, creating, setCreating, guided }: InvoicesProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [filter, setFilter] = useState<InvoiceStatus | "all">("all");
   const [open, setOpen] = useState<number | null>(null);
   const changed = useStatusChanges(invoices);
 
   const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   const all = invoices ?? [];
   const words = search.trim().toLowerCase();
-  const matching = all.filter(
-    (invoice) =>
+  const createdOn = (invoice: Invoice) => new Date(invoice.created_at).toLocaleDateString(locale);
+  const matching = all.filter((invoice) => {
+    // The day in the merchant's time zone, as YYYY-MM-DD, which is what date fields hold.
+    const day = new Date(invoice.created_at).toLocaleDateString("en-CA");
+    const text = `${invoice.id} ${invoice.description} ${invoice.deposit_address} ${invoice.amount} ${createdOn(invoice)}`;
+    return (
       (filter === "all" || invoice.status === filter) &&
-      (words === "" ||
-        `${invoice.id} ${invoice.description} ${invoice.deposit_address} ${invoice.amount}`.toLowerCase().includes(words)),
-  );
+      (from === "" || day >= from) &&
+      (to === "" || day <= to) &&
+      (words === "" || text.toLowerCase().includes(words))
+    );
+  });
+  const narrow = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setLimit(PAGE_SIZE);
+  };
   const shown = matching.slice(0, limit);
   const count = (status: InvoiceStatus) => all.filter((invoice) => invoice.status === status).length;
   const tabs: (InvoiceStatus | "all")[] = ["all", ...STATUSES.filter((status) => count(status) > 0)];
@@ -605,6 +617,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
           <thead>
             <tr>
               <th scope="col">{t("invoices.number")}</th>
+              <th scope="col">{t("invoices.date")}</th>
               <th scope="col">{t("invoices.description")}</th>
               <th scope="col" className="numeric">
                 {t("invoices.amount")}
@@ -639,6 +652,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
                         {invoice.id}
                       </button>
                     </th>
+                    <td className="date">{createdOn(invoice)}</td>
                     <td className="description">{invoice.description || <span className="muted">{t("invoices.noDescription")}</span>}</td>
                     <td className="numeric">
                       <Amount value={invoice.amount} asset={invoice.asset} />
@@ -665,7 +679,7 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
                   </tr>
                   {expanded && (
                     <tr className="detail-row">
-                      <td colSpan={8}>
+                      <td colSpan={9}>
                         <InvoiceDetail
                           invoice={invoice}
                           chain={chain}
@@ -721,18 +735,17 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
           }}
         />
       )}
-      {all.length > 5 && (
+      {all.length > 0 && (
         <div className="list-search">
           <Field
             label={t("invoices.search")}
             type="search"
             placeholder={t("invoices.searchHint")}
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setLimit(PAGE_SIZE);
-            }}
+            onChange={(event) => narrow(setSearch)(event.target.value)}
           />
+          <Field label={t("invoices.dateFrom")} type="date" value={from} max={to || undefined} onChange={(event) => narrow(setFrom)(event.target.value)} />
+          <Field label={t("invoices.dateTo")} type="date" value={to} min={from || undefined} onChange={(event) => narrow(setTo)(event.target.value)} />
         </div>
       )}
       {body}

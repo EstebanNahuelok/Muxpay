@@ -8,6 +8,15 @@ export function isAmount(text: string): boolean {
   return AMOUNT.test(text.trim());
 }
 
+/**
+ * What an amount field shows after a keystroke: digits and one decimal mark (a comma becomes a
+ * dot). Anything else is refused and the field keeps what it had, so a number is never altered.
+ */
+export function typedAmount(next: string, previous: string): string {
+  const text = next.replace(",", ".");
+  return /^\d*(\.\d{0,7})?$/.test(text) ? text : previous;
+}
+
 export function toStroops(amount: string): bigint {
   const text = amount.trim();
   const negative = text.startsWith("-");

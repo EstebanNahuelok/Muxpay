@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, fromStroops, isAmount, toStroops } from "./amounts";
+import { formatAmount, fromStroops, isAmount, toStroops, typedAmount } from "./amounts";
 
 describe("toStroops", () => {
   it.each([
@@ -42,4 +42,14 @@ describe("formatAmount", () => {
   it("uses the locale's marks", () => {
     expect(formatAmount("1234567.5", "es-AR")).toBe("1.234.567,5");
   });
+});
+
+describe("typedAmount", () => {
+  it.each(["", "1", "10.", "10.5", ".5", "0.0000001"])("accepts %j", (text) => expect(typedAmount(text, "9")).toBe(text));
+
+  it("turns a decimal comma into a dot", () => expect(typedAmount("10,5", "10")).toBe("10.5"));
+
+  it.each(["a", "10a", "-1", "1e3", "1..", "1.234,5", "1.00000001"])("refuses %j and keeps the field", (text) =>
+    expect(typedAmount(text, "10")).toBe("10"),
+  );
 });

@@ -131,8 +131,8 @@ Panel and checkout (React)        Operator or owner signs in their own wallet
 | Reconciliation library (`muxpay/`) | Done. 42 unit tests. |
 | Terminal demo (`python -m muxpay.demo`) | Done. Last run on testnet: December 28, 2026. |
 | API, event watcher and webhooks (`backend/`) | Done. 63 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
-| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search and paging. |
-| Signing with the Varial wallet | Tried by hand on the hosted instance on December 28, 2026: connecting, creating a vault and sending funds to the treasury. Paying an invoice and refunding with Varial were not tried. |
+| Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search, a date range and paging. |
+| Signing with the Varial wallet | Tried by hand on the hosted instance on December 28, 2026: connecting, creating a vault, paying an invoice ([transaction](https://stellar.expert/explorer/testnet/tx/09897b25d9f71ea114de12cc5ac4d339f2ef567e26ab72b4337327a42f92604d)) and sending funds to the treasury. Refunding with Varial was not tried. |
 
 Known limits:
 
