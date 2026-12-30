@@ -1,6 +1,7 @@
 # Agent instructions
 
-Hackathon project for Stellar Hacks: Full Orbit. Deadline: December 29, 2026, 20:00 UTC.
+Hackathon project for Stellar Hacks: Full Orbit. The deadline was extended from December 29, 2026
+to January 1, 2027; the countdown on the DoraHacks page is the official clock.
 Judges clone and run the repo, so every claim in the README must be reproducible.
 
 ## Layout

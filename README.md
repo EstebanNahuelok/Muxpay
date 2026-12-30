@@ -9,7 +9,8 @@ contract, reads the chain, and marks each invoice paid, short or over by itself.
 
 It uses muxed contract addresses (CAP-84), which arrived with Stellar Protocol 30.
 
-Built for Stellar Hacks: Full Orbit (December 14-29, 2026). Testnet only; the contract has
+Built for Stellar Hacks: Full Orbit. All of it was written during the submission period,
+which opened on December 14, 2026; the first commit is from that day. Testnet only; the contract has
 not been audited.
 
 ## Who it is for
@@ -242,4 +243,9 @@ them; run the demo again for fresh ones.
 
 ## License
 
-MIT
+MIT. The work is original. It uses these third-party packages under their own licenses:
+`stellar-sdk`, `@stellar/stellar-sdk`, `@stellar/varial-sdk`, `soroban-sdk` and `requests`
+(Apache-2.0); Django, Django REST framework and `dj-database-url` (BSD-3-Clause); React,
+Vite and WhiteNoise (MIT); `qrcode.react` (ISC); `psycopg` (LGPL-3.0, used unmodified as a
+library); gunicorn (MIT); and the Unbounded and Atkinson Hyperlegible typefaces (SIL Open
+Font License 1.1).
