@@ -419,7 +419,7 @@ function InvoiceDetail({ invoice, chain, vaultId, explorerUrl, signer, isOperato
     setBusy(true);
     setFieldError(null);
     try {
-      const txHash = await chain.refund(signer, vaultId, { token: invoice.token, to, amount: toStroops(amount), invoiceId: invoice.id });
+      const txHash = await chain.refund(signer, vaultId, { token: invoice.token, to, amount: toStroops(amount), refId: BigInt(invoice.id) });
       setOutcome({ tone: "success", text: t("refund.done", { amount: formatAmount(fromStroops(toStroops(amount)), locale), asset }), txHash });
     } catch (reason) {
       setOutcome({ tone: "error", text: describeFailure(t, reason) });
@@ -748,14 +748,97 @@ function InvoicesSection({ api, chain, vault, vaultId, signer, isOperator, invoi
   );
 }
 
-function UnmatchedSection({ deposits, explorerUrl }: { deposits: UnmatchedDeposit[]; explorerUrl: string }) {
+interface StrayRefundProps {
+  deposit: UnmatchedDeposit;
+  chain: Chain;
+  vaultId: string;
+  signer: Signer;
+  /** Called with the result of a refund that went through. */
+  onDone: (outcome: Outcome) => void;
+  onCancel: () => void;
+}
+
+/** Sends a payment that matched no invoice back to whoever sent it. */
+function StrayRefundForm({ deposit, chain, vaultId, signer, onDone, onCancel }: StrayRefundProps) {
+  const { t, locale } = useI18n();
+  const [amount, setAmount] = useState(deposit.remaining);
+  const [to, setTo] = useState(deposit.sender ?? "");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const asset = deposit.asset ?? "";
+
+  async function refund(event: FormEvent) {
+    event.preventDefault();
+    if (!isAmount(amount) || toStroops(amount) === 0n) return setFieldError(t("vault.badAmount"));
+    if (toStroops(amount) > toStroops(deposit.remaining)) return setFieldError(t("unmatched.tooMuch"));
+    if (!isAddress(to)) return setFieldError(t("refund.badRecipient"));
+    setBusy(true);
+    setFieldError(null);
+    try {
+      const refId = BigInt(deposit.refund_ref);
+      const txHash = await chain.refund(signer, vaultId, { token: deposit.token, to, amount: toStroops(amount), refId });
+      onDone({ tone: "success", text: t("refund.done", { amount: formatAmount(fromStroops(toStroops(amount)), locale), asset }), txHash });
+    } catch (reason) {
+      setFieldError(describeFailure(t, reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="inline-form" onSubmit={refund}>
+      <Field
+        label={`${t("refund.amount")} (${asset})`}
+        inputMode="decimal"
+        value={amount}
+        onChange={(event) => setAmount(typedAmount(event.target.value, amount))}
+        disabled={busy}
+        autoFocus
+      />
+      <Field label={t("refund.to")} value={to} onChange={(event) => setTo(event.target.value.trim())} disabled={busy} spellCheck={false} error={fieldError} />
+      <Button type="submit" variant="primary" busy={busy}>
+        {busy ? t("refund.working") : t("refund.submit")}
+      </Button>
+      <Button variant="quiet" onClick={onCancel} disabled={busy}>
+        {t("app.cancel")}
+      </Button>
+    </form>
+  );
+}
+
+interface UnmatchedProps {
+  deposits: UnmatchedDeposit[];
+  explorerUrl: string;
+  chain: Chain;
+  vaultId: string;
+  signer: Signer | null;
+  isOperator: boolean;
+  refresh: () => void;
+}
+
+function UnmatchedSection({ deposits, explorerUrl, chain, vaultId, signer, isOperator, refresh }: UnmatchedProps) {
   const { t } = useI18n();
+  const [refunding, setRefunding] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+
+  function start(txHash: string) {
+    setRefunding(txHash);
+    setOutcome(null);
+  }
+
+  function done(result: Outcome) {
+    setOutcome(result);
+    setRefunding(null);
+    refresh();
+  }
+
   return (
     <section className="section" aria-labelledby="unmatched-title">
       <div className="section-head">
         <h2 id="unmatched-title">{t("unmatched.title")}</h2>
       </div>
-      <p className="meta">{t("unmatched.body")}</p>
+      <p className="section-lede">{t("unmatched.body")}</p>
+      {!isOperator && <p className="meta">{t("refund.needsOperator")}</p>}
       <div className="table-scroll">
         <table className="ledger striped">
           <thead>
@@ -763,29 +846,69 @@ function UnmatchedSection({ deposits, explorerUrl }: { deposits: UnmatchedDeposi
               <th scope="col" className="numeric">
                 {t("invoices.amount")}
               </th>
+              <th scope="col" className="numeric">
+                {t("invoices.refunded")}
+              </th>
               <th scope="col">{t("invoices.from")}</th>
               <th scope="col">{t("unmatched.id")}</th>
               <th scope="col">{t("unmatched.reason")}</th>
               <th scope="col">{t("invoices.transaction")}</th>
+              <th scope="col" />
             </tr>
           </thead>
           <tbody>
-            {deposits.map((deposit) => (
-              <tr key={deposit.tx_hash}>
-                <td className="numeric">
-                  <Amount value={deposit.amount} asset={deposit.asset} />
-                </td>
-                <td>{deposit.sender ? <Address value={deposit.sender} href={`${explorerUrl}/account/${deposit.sender}`} /> : "—"}</td>
-                <td className="mono">{deposit.muxed_id ?? "—"}</td>
-                <td>{t(`unmatched.${deposit.reason}`)}</td>
-                <td>
-                  <Address value={deposit.tx_hash} href={`${explorerUrl}/tx/${deposit.tx_hash}`} />
-                </td>
-              </tr>
-            ))}
+            {deposits.map((deposit) => {
+              const settled = toStroops(deposit.remaining) === 0n;
+              return (
+                <Fragment key={deposit.tx_hash}>
+                  <tr>
+                    <td className="numeric">
+                      <Amount value={deposit.amount} asset={deposit.asset} />
+                    </td>
+                    <td className="numeric">
+                      <Amount value={deposit.refunded} tone={deposit.refunded === "0" ? "muted" : undefined} />
+                    </td>
+                    <td>{deposit.sender ? <Address value={deposit.sender} href={`${explorerUrl}/account/${deposit.sender}`} /> : "—"}</td>
+                    <td className="mono">{deposit.muxed_id ?? "—"}</td>
+                    <td className="reason">{t(`unmatched.${deposit.reason}`)}</td>
+                    <td>
+                      <Address value={deposit.tx_hash} href={`${explorerUrl}/tx/${deposit.tx_hash}`} />
+                    </td>
+                    <td className="actions">
+                      {settled ? (
+                        <span className="status" data-status="refunded">
+                          {t("invoices.refunded")}
+                        </span>
+                      ) : deposit.asset === null ? (
+                        <span className="muted">{t("unmatched.unknownAsset")}</span>
+                      ) : (
+                        <Button onClick={() => start(deposit.tx_hash)} disabled={!isOperator || refunding === deposit.tx_hash}>
+                          {t("refund.submit")}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                  {refunding === deposit.tx_hash && signer && !settled && (
+                    <tr className="detail-row">
+                      <td colSpan={7}>
+                        <StrayRefundForm
+                          deposit={deposit}
+                          chain={chain}
+                          vaultId={vaultId}
+                          signer={signer}
+                          onDone={done}
+                          onCancel={() => setRefunding(null)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <OutcomeNotice outcome={outcome} explorerUrl={explorerUrl} />
     </section>
   );
 }
@@ -933,7 +1056,17 @@ export function Book({ api, chain, vault, vaultId, signerState, accessKey, forge
           signer={signer}
           onSwept={() => setSwept("1")}
         />
-        {unmatched.data && unmatched.data.length > 0 && <UnmatchedSection deposits={unmatched.data} explorerUrl={vault.explorer_url} />}
+        {unmatched.data && unmatched.data.length > 0 && (
+          <UnmatchedSection
+            deposits={unmatched.data}
+            explorerUrl={vault.explorer_url}
+            chain={chain}
+            vaultId={vaultId}
+            signer={signer}
+            isOperator={isOperator}
+            refresh={unmatched.refresh}
+          />
+        )}
         <Glossary />
         <footer className="page-foot">
           {guideHidden && (

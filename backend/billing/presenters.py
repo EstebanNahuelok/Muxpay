@@ -73,4 +73,8 @@ def unmatched_json(unmatched: UnmatchedDeposit) -> dict:
         # A u64 does not fit a JSON number safely, so the id travels as text.
         "muxed_id": None if deposit.muxed_id is None else str(deposit.muxed_id),
         "reason": unmatched.reason.value,
+        "refunded": from_stroops(unmatched.refunded),
+        "remaining": from_stroops(unmatched.remaining),
+        # What a refund of this payment must carry as its reference, as text like the id.
+        "refund_ref": str(unmatched.ref_id),
     }

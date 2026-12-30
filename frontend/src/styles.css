@@ -2391,3 +2391,8 @@ h2[id] {
   justify-content: center;
   margin-top: 1rem;
 }
+
+/* A sentence in a table cell keeps a readable width; the table scrolls sideways instead. */
+.ledger td.reason {
+  min-width: 15rem;
+}

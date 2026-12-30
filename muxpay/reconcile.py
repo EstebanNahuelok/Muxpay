@@ -34,6 +34,11 @@ class Refund:
     amount: int
 
 
+# A refund names what it pays back with a u64. Payments without an id are refunded under 0,
+# which is why invoices are numbered from 1.
+NO_ID_REF = 0
+
+
 class Status(str, Enum):
     PENDING = "pending"
     PARTIAL = "partial"
@@ -70,6 +75,16 @@ class InvoiceState:
 class UnmatchedDeposit:
     deposit: Deposit
     reason: Reason
+    refunded: int = 0
+
+    @property
+    def remaining(self) -> int:
+        return self.deposit.amount - self.refunded
+
+    @property
+    def ref_id(self) -> int:
+        """The reference a refund of this deposit carries."""
+        return NO_ID_REF if self.deposit.muxed_id is None else self.deposit.muxed_id
 
 
 @dataclass(frozen=True)
@@ -102,11 +117,16 @@ def reconcile(
         else:
             matched[invoice.muxed_id].append(deposit)
 
+    # A refund counts for the invoice it names; any other pays back stray deposits.
     refunded: dict[int, int] = defaultdict(int)
+    stray_refunds: dict[tuple[str, int], int] = defaultdict(int)
     for refund in refunds:
         invoice = by_id.get(refund.ref_id)
         if invoice is not None and invoice.token == refund.token:
             refunded[invoice.muxed_id] += refund.amount
+        else:
+            stray_refunds[(refund.token, refund.ref_id)] += refund.amount
+    unmatched = _refund_strays(unmatched, stray_refunds)
 
     states = []
     for invoice in by_id.values():
@@ -121,6 +141,17 @@ def reconcile(
             )
         )
     return Book(tuple(states), tuple(unmatched))
+
+
+def _refund_strays(unmatched: list[UnmatchedDeposit], refunds: dict[tuple[str, int], int]) -> list[UnmatchedDeposit]:
+    """Spreads each refund over the stray deposits of its token and id, oldest first."""
+    paid_back: dict[int, int] = {}
+    for index in sorted(range(len(unmatched)), key=lambda i: unmatched[i].deposit.ledger):
+        stray = unmatched[index]
+        key = (stray.deposit.token, stray.ref_id)
+        paid_back[index] = min(stray.deposit.amount, refunds.get(key, 0))
+        refunds[key] = refunds.get(key, 0) - paid_back[index]
+    return [UnmatchedDeposit(stray.deposit, stray.reason, paid_back[index]) for index, stray in enumerate(unmatched)]
 
 
 def _status(invoice: Invoice, received: int, refunded: int, now: int | None) -> Status:

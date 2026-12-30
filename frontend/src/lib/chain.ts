@@ -160,9 +160,9 @@ export class Chain {
   async refund(
     signer: Signer,
     vault: string,
-    refund: { token: string; to: string; amount: bigint; invoiceId: number },
+    refund: { token: string; to: string; amount: bigint; refId: bigint },
   ): Promise<string> {
-    const args = [address(refund.token), address(refund.to), i128(refund.amount), u64(BigInt(refund.invoiceId))];
+    const args = [address(refund.token), address(refund.to), i128(refund.amount), u64(refund.refId)];
     return (await this.invoke(signer, vault, "refund", ...args)).txHash;
   }
 

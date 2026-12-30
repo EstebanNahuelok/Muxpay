@@ -17,7 +17,7 @@ from stellar_sdk.exceptions import PrepareTransactionException
 from .addresses import deposit_address
 from .chain import NATIVE_TOKEN, Testnet, tx_url
 from .events import parse_event, vault_filters
-from .reconcile import Book, Deposit, Invoice, Refund, reconcile
+from .reconcile import NO_ID_REF, Book, Deposit, Invoice, Refund, reconcile
 
 XLM = 10_000_000
 UNKNOWN_ID = 9999
@@ -83,7 +83,8 @@ def print_book(book: Book, vault: str) -> None:
         )
     for stray in book.unmatched:
         deposit = stray.deposit
-        print(f"   unmatched: {xlm(deposit.amount)} from {deposit.sender} ({stray.reason.value})")
+        refunded = f", {xlm(stray.refunded)} refunded" if stray.refunded else ""
+        print(f"   unmatched: {xlm(deposit.amount)} from {deposit.sender} ({stray.reason.value}{refunded})")
 
 
 def main() -> int:
@@ -125,8 +126,8 @@ def main() -> int:
     token = scval.to_address(NATIVE_TOKEN)
     treasury_before = net.balance(NATIVE_TOKEN, treasury.public_key)
 
-    def refund(amount: int) -> str:
-        args = [token, scval.to_address(alice.public_key), scval.to_int128(amount), scval.to_uint64(1003)]
+    def refund(amount: int, to: Keypair = alice, ref_id: int = 1003) -> str:
+        args = [token, scval.to_address(to.public_key), scval.to_int128(amount), scval.to_uint64(ref_id)]
         return net.invoke(operator, vault, "refund", args)
 
     record("operator sweeps 20 XLM", net.invoke(operator, vault, "sweep", [token, scval.to_int128(20 * XLM)]))
@@ -135,17 +136,20 @@ def main() -> int:
     limit = [token, scval.to_int128(5 * XLM)]
     record("owner allows 5 XLM of refunds per day", net.invoke(owner, vault, "set_refund_limit", limit))
     record("operator refunds alice's 2 XLM overpayment on #1003", refund(2 * XLM))
+    record("operator refunds bob's 3 XLM payment that had no id", refund(3 * XLM, to=bob, ref_id=NO_ID_REF))
     check(
         "refund above the remaining limit is rejected",
-        rejection(lambda: refund(4 * XLM)),
+        rejection(lambda: refund(1 * XLM)),
         "HostError: Error(Contract, #2)",
     )
 
-    step("7. The book after the refund")
-    book = load_book(net, vault, start_ledger, invoices, expected=6)
+    step("7. The book after the refunds")
+    book = load_book(net, vault, start_ledger, invoices, expected=7)
     print_book(book, vault)
     check("#1003", book.state(1003).status.value, "paid")
-    check("vault balance", xlm(net.balance(NATIVE_TOKEN, vault)), "8 XLM")
+    left = {stray.reason.value: xlm(stray.remaining) for stray in book.unmatched}
+    check("left of the unmatched payments", left, {"no_id": "0 XLM", "unknown_id": "1 XLM"})
+    check("vault balance", xlm(net.balance(NATIVE_TOKEN, vault)), "5 XLM")
 
     step("Transactions")
     for label, tx_hash in transactions:

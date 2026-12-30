@@ -119,6 +119,9 @@ stellar contract deploy --wasm target/wasm32v1-none/release/muxpay_vault.wasm --
 - One server holds many vaults. `POST /api/vaults/` registers a deployed vault and returns
   its access key once; only its SHA-256 is stored (`Vault.key_hash`). `HasVaultKey` resolves
   the `X-Api-Key` header to `request.vault`, and every query goes through that vault.
+- A refund's `ref_id` names what it pays back. If it names an invoice of the same token it
+  counts for that invoice; otherwise `reconcile` spreads it over unmatched deposits of that
+  token and id, oldest first. Payments without an id use `NO_ID_REF` (0).
 - Invoices are numbered per vault (`Invoice.number`, from `Vault.next_invoice`); the number
   is the muxed id. Never use `Invoice.pk` as the id.
 - The watcher reads a vault on every cycle while someone looked at it in the last five

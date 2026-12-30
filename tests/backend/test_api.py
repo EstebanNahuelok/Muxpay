@@ -296,3 +296,28 @@ def test_unmatched_deposits_say_why(api, make_invoice, make_deposit):
         ("0.000003", str(row.number), "wrong_token", "USDC"),
     ]
     assert api.get(f"/api/invoices/{row.number}/").json()["status"] == "pending"
+
+
+def test_unmatched_deposits_show_what_was_refunded(api, vault, make_deposit):
+    make_deposit(30)
+    make_deposit(50, muxed_id=77)
+    Refund.objects.create(
+        vault=vault,
+        event_id="refund-stray",
+        tx_hash="tx-refund-stray",
+        ledger=900,
+        closed_at="2026-12-15T00:00:00Z",
+        token=XLM,
+        ref_id=0,
+        recipient=PAYER,
+        amount=10,
+    )
+    body = api.get("/api/deposits/unmatched/").json()
+    assert [(d["reason"], d["refunded"], d["remaining"], d["refund_ref"]) for d in body] == [
+        ("no_id", "0.000001", "0.000002", "0"),
+        ("unknown_id", "0", "0.000005", "77"),
+    ]
+
+
+def test_invoices_are_numbered_from_one_so_reference_zero_stays_free(api):
+    assert api.post("/api/invoices/", {"amount": "1"}, format="json").json()["id"] == 1

@@ -60,6 +60,11 @@ export interface UnmatchedDeposit {
   amount: string;
   muxed_id: string | null;
   reason: "no_id" | "unknown_id" | "wrong_token";
+  refunded: string;
+  /** What is still in the vault from this payment. */
+  remaining: string;
+  /** The u64 reference a refund of this payment carries, as text. */
+  refund_ref: string;
 }
 
 export interface InvoiceInput {

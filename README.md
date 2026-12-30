@@ -47,7 +47,7 @@ On macOS or Linux use `.venv/bin/python` instead of `.venv/Scripts/python`.
 
 The demo deploys a vault, creates four invoices, makes five payments (exact, short, over,
 without an id, with an id nobody issued), rebuilds the book from chain events, sends funds to
-the treasury, refunds, and prints an explorer link for every transaction. It exits non-zero
+the treasury, refunds an overpayment and a payment that had no id, and prints an explorer link for every transaction. It exits non-zero
 if any result differs from what this README says.
 
 ### 2. The web app (panel and checkout)
@@ -74,6 +74,8 @@ What to do in the browser:
    which payment it was.
 5. Under "Money in the vault": send the funds to the treasury, set a daily refund limit, and
    refund a payment from the invoice's details. The owner can also change the treasury.
+6. A payment sent to the vault without an id, or to an id no invoice uses, appears under
+   "Payments that match no invoice", where the operator can refund it to its sender.
 
 The interface is in English and Spanish.
 
@@ -108,7 +110,7 @@ created.
 3. The payer sends a normal token `transfer` to the `W...` address. The token contract
    credits the vault and reports the id as `to_muxed_id` in its event.
 4. Muxpay reads those events and builds the book: paid, partial, overpaid, pending, expired,
-   refunded, plus deposits that match no invoice.
+   refunded, plus deposits that match no invoice, which can be refunded to their sender.
 5. The operator can only send funds to the treasury and refund within a daily limit set by
    the owner (zero by default). The owner can withdraw anywhere and change the other roles.
 
@@ -129,9 +131,9 @@ Panel and checkout (React)        Operator or owner signs in their own wallet
 | Part | State |
 | --- | --- |
 | Vault contract (`contracts/vault`) | Done. 14 unit tests. Unaudited, testnet only. |
-| Reconciliation library (`muxpay/`) | Done. 62 unit tests. |
+| Reconciliation library (`muxpay/`) | Done. 72 unit tests. |
 | Terminal demo (`python -m muxpay.demo`) | Done. Last run on testnet: December 28, 2026. |
-| API, event watcher and webhooks (`backend/`) | Done. 73 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
+| API, event watcher and webhooks (`backend/`) | Done. 75 unit tests, exercised on testnet. Webhooks are covered by tests only, not tried against a real receiver. |
 | Landing, panel and checkout (`frontend/`) | Done with a test account, checked in a browser on testnet. The invoice list has status filters, search, a date range and paging. 66 unit tests cover amounts, the list filter, routing and the two translations. |
 | Signing with the Varial wallet | Tried by hand on the hosted instance on December 28, 2026: connecting, creating a vault, paying an invoice ([transaction](https://stellar.expert/explorer/testnet/tx/09897b25d9f71ea114de12cc5ac4d339f2ef567e26ab72b4337327a42f92604d)) and sending funds to the treasury. Refunding with Varial was not tried. |
 
@@ -141,20 +143,19 @@ Known limits:
 - Registering a vault returns an access key that opens its book. The panel keeps it in the
   browser; lose it and the book cannot be opened again (the funds are unaffected, since the
   owner's wallet controls them). Whoever registers a vault first gets its key.
-- A payment that matches no invoice is listed but cannot be refunded from the panel yet.
 - If the watcher is off for longer than the RPC keeps events (about a week), deposits in the
   gap are missed, and it says so.
 - Only XLM has been exercised on testnet, although the code takes any SEP-41 token.
 
 ## How it is tested
 
-215 automated tests, none of which needs the network:
+227 automated tests, none of which needs the network:
 
 | Suite | Tests | What it proves |
 | --- | --- | --- |
 | Contract (`cargo test`) | 14 | Each role can do only what it should. Every test signs as one account, so it shows who was allowed, not just that the call worked. |
-| Library (`pytest tests/`) | 62 | Addresses, event parsing and the matching of payments to invoices. |
-| Server (`pytest tests/backend/`) | 73 | The API, one vault never seeing another's book, the watcher resuming after failures, webhooks, rate limits. |
+| Library (`pytest tests/`) | 72 | Addresses, event parsing, the matching of payments to invoices, and refunds of payments that match none. |
+| Server (`pytest tests/backend/`) | 75 | The API, one vault never seeing another's book, the watcher resuming after failures, webhooks, rate limits. |
 | Web app (`npm test`) | 66 | Amount arithmetic without rounding, the invoice filter, routing, and that both languages have the same texts. |
 
 Two scripts check the real thing on testnet and exit non-zero on any mismatch:
@@ -164,7 +165,8 @@ December 28, 2026, the second one against the hosted instance.
 
 The panel and the checkout were driven by hand in a browser on testnet: creating a vault,
 invoicing, paying, sending to the treasury, changing the treasury, setting a refund limit,
-refunding within it and being refused above it.
+refunding within it and being refused above it, and refunding a payment that matched no
+invoice, in part and then in full.
 
 Hostile input the tests cover: any contract can emit an event that looks like a payment to
 your vault. A payment in a token the invoice did not ask for is listed apart and never marks
@@ -183,7 +185,7 @@ send it in the `X-Api-Key` header. Amounts are decimal strings in asset units.
 | `GET /api/vault/` | vault key | The vault and how far its events have been read |
 | `POST /api/invoices/` | vault key | Creates an invoice (`amount`, `asset`, `description`, `expires_at`) |
 | `GET /api/invoices/`, `GET /api/invoices/<id>/` | vault key | Invoices with status, amounts and deposits |
-| `GET /api/deposits/unmatched/` | vault key | Deposits with no id, an unknown id or the wrong asset |
+| `GET /api/deposits/unmatched/` | vault key | Deposits with no id, an unknown id or the wrong asset, and how much of each was refunded |
 | `GET /api/pay/<vault>/<id>/` | public | What a payer needs: address, amount, status |
 
 With `MUXPAY_WEBHOOK_URL` set, every status change is POSTed as `invoice.updated`, signed in
@@ -225,18 +227,19 @@ stellar contract build
 Wasm hash: `d8d79bd6bd1501f20320f58474261d7ded2758e0e63f2134088f69488486d9c7`
 
 Demo run of December 28, 2026, vault
-`CB2IROF6U7LCOZYDJT6QHXDW7VVTJENIJJFD5DYO3PNE77XUSBI7DRKC`:
+`CCIO6BBZLTPRKGITNANLOL7IWGPDVV4IIBLVVMZWWNVUNFPKV5BSW2KG`:
 
 | Step | Transaction |
 | --- | --- |
-| 10 XLM to invoice 1001 (exact) | `967f14b6746a7f0d3fa2f8ca4e0a991f0b5253711e4d5a1d8f9c60109d9998eb` |
-| 4 XLM to invoice 1002 (short) | `a46e448dc1e2c59204cf41f886e34c2192d2aee44ec5f48eb0185a4f5b75fd67` |
-| 12 XLM to invoice 1003 (over) | `591a56300aeb2ea9396b423dcce54d8197c0da453f9ae08a625a5b7a990fc80f` |
-| 3 XLM to the plain `C...` address | `1cb1e42ff37ff85ac75d477a9f566043acbeb97b3d54fee844d48917efbc9ec6` |
-| 1 XLM to an id nobody issued | `2df8e21414e374e5451113cb158b127836e2b2edfee3814bd918a944d73cc8c9` |
-| Operator sends 20 XLM to the treasury | `14be6598b401b5caa0ad0b6f4d04777e6aa65b6af3a7026444114c312022b91c` |
-| Owner sets a 5 XLM daily refund limit | `fc1b45fd0b3c1a7e13f74ff0bba42e9edc490b91c2cd5f081b4e399473f8c427` |
-| Operator refunds 2 XLM on invoice 1003 | `233f1c6d449417ad8b52b5f4168eb7a684ddfab30d90e19450c40c30e54c49b0` |
+| 10 XLM to invoice 1001 (exact) | `339405f5fed5d0057a027d06d2189b4ffb52ae8bdfa96a7dd9f9a1fc7dda1293` |
+| 4 XLM to invoice 1002 (short) | `ff221138194755c074249ba41437be6137b0d2f18bb6c3618ef4a599a2b8c2be` |
+| 12 XLM to invoice 1003 (over) | `58f663328f77b00b370d09af32558913a059df1939735e16241fff750e5400c8` |
+| 3 XLM to the plain `C...` address | `34df98b0ff992965f36d7b2592105692884852b1279328882316c90c0e84c6ab` |
+| 1 XLM to an id nobody issued | `54360f27cf268e627423e23ba4d72fb3e8f22ecdb7563b9fab8e61cafaf46c88` |
+| Operator sends 20 XLM to the treasury | `1a663eb2d072f8fadf896be6c615597d14ecc57d2986b61dcd39637894c6b786` |
+| Owner sets a 5 XLM daily refund limit | `a61121fcf4ecea26d78bf8128220598d7993443e6f1fbbc7572fb8c568a7d09c` |
+| Operator refunds 2 XLM on invoice 1003 | `39f45eee01fc2d0952eaf292c2258a03010809e942a507b3c73ef0e93d0d2b91` |
+| Operator refunds the 3 XLM payment that had no id | `26aa39ce53083f62129d27f99699c10083f7c17d6d405244595dfe06039d7aac` |
 
 Look them up at `https://stellar.expert/explorer/testnet/tx/<hash>`. A testnet reset wipes
 them; run the demo again for fresh ones.
